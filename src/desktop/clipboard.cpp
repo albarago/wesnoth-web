@@ -20,6 +20,10 @@
 #include <SDL2/SDL_events.h>
 #include <SDL2/SDL_clipboard.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #define CLIPBOARD_FUNCS_DEFINED
 
 /*
@@ -31,9 +35,14 @@ namespace desktop {
 
 namespace clipboard {
 
-void copy_to_clipboard(const std::string& text, const bool)
+void copy_to_clipboard(const std::string& text, [[maybe_unused]] const bool mouse)
 {
 	SDL_SetClipboardText(text.c_str());
+#ifdef __EMSCRIPTEN__
+	if(!mouse) {
+		EM_ASM({ window.wesnothCopyText(UTF8ToString($0)); }, text.c_str());
+	}
+#endif
 }
 
 std::string copy_from_clipboard(const bool)

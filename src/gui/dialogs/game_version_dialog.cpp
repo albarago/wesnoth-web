@@ -37,10 +37,6 @@
 
 #include <functional>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
-
 namespace
 {
 
@@ -255,9 +251,6 @@ void game_version::copy_to_clipboard_callback(const std::string& path)
 void game_version::report_copy_callback()
 {
 	desktop::clipboard::copy_to_clipboard(report_, false);
-#ifdef __EMSCRIPTEN__
-	EM_ASM({ window.wesnothCopyReport(UTF8ToString($0)); }, report_.c_str());
-#endif
 }
 
 void game_version::generate_plain_text_report()

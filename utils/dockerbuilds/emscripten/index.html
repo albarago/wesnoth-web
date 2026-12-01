@@ -630,7 +630,7 @@
         }, 5000);
       }
 
-      async function wesnothCopyReport(text) {
+      async function wesnothCopyText(text) {
         try {
           await navigator.clipboard.writeText(text);
           return;
@@ -638,15 +638,15 @@
           // A secure context or fresh user gesture can be required by the browser.
         }
 
-        document.getElementById("report-copy-dialog")?.close();
+        document.getElementById("text-copy-dialog")?.close();
         const dialog = document.createElement("dialog");
-        dialog.id = "report-copy-dialog";
-        dialog.setAttribute("aria-labelledby", "report-copy-label");
+        dialog.id = "text-copy-dialog";
+        dialog.setAttribute("aria-labelledby", "text-copy-label");
         dialog.style.cssText = "box-sizing:border-box;width:min(38rem,94vw);max-height:90dvh;padding:1rem";
         const label = document.createElement("label");
-        label.id = "report-copy-label";
-        label.htmlFor = "report-copy-text";
-        label.textContent = "Copy game report";
+        label.id = "text-copy-label";
+        label.htmlFor = "text-copy-text";
+        label.textContent = "Copy game text";
         const field = document.createElement("textarea");
         field.id = label.htmlFor;
         field.readOnly = true;
@@ -661,7 +661,7 @@
         hint.setAttribute("role", "status");
         hint.textContent = "You can also select the text and use your device’s Copy command.";
 
-        function selectReport() {
+        function selectText() {
           field.focus();
           field.select();
           field.setSelectionRange(0, text.length);
@@ -671,8 +671,8 @@
             await navigator.clipboard.writeText(text);
             dialog.close();
           } catch (_) {
-            selectReport();
-            hint.textContent = "Report selected. Use your device’s Copy command.";
+            selectText();
+            hint.textContent = "Text selected. Use your device’s Copy command.";
           }
         };
         close.onclick = () => dialog.close();
@@ -687,7 +687,7 @@
         dialog.append(label, field, copy, close, hint);
         (document.fullscreenElement || document.body).append(dialog);
         dialog.showModal();
-        selectReport();
+        selectText();
       }
 
       function wesnothImportSaves() {
