@@ -20,6 +20,7 @@
 #include "gui/auxiliary/find_widget.hpp"
 #include "gui/widgets/grid.hpp"
 #include "gui/widgets/listbox.hpp"
+#include "gui/widgets/retval.hpp"
 #include "gui/widgets/settings.hpp"
 #include "gui/widgets/text_box.hpp"
 #include "gui/widgets/toggle_button.hpp"
@@ -133,6 +134,10 @@ void log_settings::filter_text_changed(const std::string& text)
 
 void log_settings::post_show(window& /*window*/)
 {
+	if(get_retval() != retval::OK) {
+		return;
+	}
+
 	for(std::string this_domain : domain_list_){
 		set_logger(this_domain);
 	}
