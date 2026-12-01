@@ -1062,7 +1062,16 @@ void preferences_dialog::pre_show(window& window)
 
 	gui2::bind_status_label<slider>(&window, "max_saves_slider");
 	gui2::bind_status_label<slider>(&window, "turbo_slider");
+#ifdef __EMSCRIPTEN__
+	// The browser presents the canvas at a scale determined by the window size.
+	find_widget<label>(&window, "pixel_scale_slider_label", false).set_label(_("Fit to window"));
+	find_widget<slider>(&window, "pixel_scale_slider", false).set_active(false);
+	auto& auto_scale = find_widget<toggle_button>(&window, "auto_pixel_scale", false);
+	auto_scale.set_value(true);
+	auto_scale.set_active(false);
+#else
 	gui2::bind_status_label<slider>(&window, "pixel_scale_slider");
+#endif
 
 	//gui2::bind_status_label<slider>(&window, "scaling_slider",   [](slider& s)->std::string {
 	//	return s.get_value_label() + "%";

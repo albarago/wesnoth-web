@@ -98,6 +98,10 @@ bool show_theme_dialog()
 
 void show_wesnothd_server_search()
 {
+#ifdef __EMSCRIPTEN__
+	gui2::show_transient_message(_("Multiplayer server"),
+		_("The browser connects to a running Wesnoth server. Choose Multiplayer → Connect to Server, then join or create a game in the lobby."));
+#else
 #ifndef _WIN32
 	const std::string filename = "wesnothd";
 #else // _WIN32
@@ -125,6 +129,7 @@ void show_wesnothd_server_search()
 		path = dlg.path();
 		preferences::set_mp_server_program_name(path);
 	}
+#endif
 }
 
 } // end namespace preferences
