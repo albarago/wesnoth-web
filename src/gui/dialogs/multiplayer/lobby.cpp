@@ -53,7 +53,10 @@
 #include "preferences/lobby.hpp"
 #include "wesnothd_connection.hpp"
 
+#include <algorithm>
 #include <functional>
+#include <set>
+#include <utility>
 
 static lg::log_domain log_lobby("lobby");
 #define DBG_LB LOG_STREAM(debug, log_lobby)
@@ -198,11 +201,14 @@ bool handle_addon_requirements_gui(const std::vector<mp::game_info::required_add
 		err_msg += "\n";
 
 		std::vector<std::string> needs_download;
+		std::set<std::pair<std::string, std::string>> displayed;
 		for(const mp::game_info::required_addon & a : reqs) {
-			if(a.outcome == mp::game_info::addon_req::NEED_DOWNLOAD) {
+			if(a.outcome == mp::game_info::addon_req::NEED_DOWNLOAD && displayed.emplace(a.addon_id, a.message).second) {
 				err_msg += font::unicode_bullet + " " + a.message + "\n";
 
-				needs_download.push_back(a.addon_id);
+				if(std::find(needs_download.begin(), needs_download.end(), a.addon_id) == needs_download.end()) {
+					needs_download.push_back(a.addon_id);
+				}
 			}
 		}
 

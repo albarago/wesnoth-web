@@ -22,6 +22,9 @@ namespace emscripten {
 /** Fire-and-forget persist of MEMFS -> IndexedDB via FS.syncfs(). */
 void syncfs();
 
+/** Wait for the IndexedDB transaction and report whether it committed. */
+bool syncfs_and_wait();
+
 /** Trigger browser download of /userdata as a ZIP file. */
 void export_saves();
 

@@ -19,10 +19,16 @@
 #include <emscripten.h>
 
 EM_JS(void, wa_idbfs_sync, (), {
-	if (typeof FS !== 'undefined' && FS.syncfs) {
-		FS.syncfs(false, function(err) {
-			if (err) console.error('[IDBFS] sync error:', err);
-		});
+	Module['persistUserData']().catch(err => console.error('[IDBFS] sync error:', err));
+});
+
+EM_ASYNC_JS(int, wa_idbfs_commit, (), {
+	try {
+		await Module['persistUserData']();
+		return 1;
+	} catch (err) {
+		console.error('[IDBFS] could not commit add-on files:', err);
+		return 0;
 	}
 });
 
@@ -44,6 +50,11 @@ namespace emscripten {
 void syncfs()
 {
 	wa_idbfs_sync();
+}
+
+bool syncfs_and_wait()
+{
+	return wa_idbfs_commit() != 0;
 }
 
 void export_saves()

@@ -280,7 +280,19 @@
           // Native game loop is driven by Emscripten main loop.
         };
 
+        // Each caller waits for a snapshot taken after its own writes. Never overlap
+        // IDBFS reconciliations of the same mount (saves, preferences and add-ons).
+        let lastWrite = Promise.resolve();
+        function persistUserData() {
+          const write = lastWrite.then(() => new Promise((resolve, reject) => {
+            FS.syncfs(false, err => err ? reject(err) : resolve());
+          }));
+          lastWrite = write.catch(() => {});
+          return write;
+        }
+
         window.Module = {
+          persistUserData,
           arguments: [
             "--no-log-to-file",
             "--windowed",
@@ -417,9 +429,7 @@
         // in C++ covers the critical path; this is a safety net.
         window.addEventListener("beforeunload", function () {
           if (typeof FS !== "undefined" && FS.syncfs) {
-            FS.syncfs(false, function (err) {
-              if (err) console.error("[IDBFS] beforeunload sync error:", err);
-            });
+            persistUserData().catch(err => console.error("[IDBFS] beforeunload sync error:", err));
           }
         });
 
@@ -795,14 +805,13 @@
               FS.writeFile("/userdata/" + entry.name, entry.data);
             });
 
-            FS.syncfs(false, function (err) {
-              if (err) { alert("Could not persist imported saves."); return; }
+            Module.persistUserData().then(function () {
               alert(
                 "Saves imported (" +
                   entries.length +
                   " files). Reload the page to use them."
               );
-            });
+            }, function () { alert("Could not persist imported saves."); });
           };
           reader.readAsArrayBuffer(input.files[0]);
         };

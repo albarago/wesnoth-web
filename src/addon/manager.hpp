@@ -80,6 +80,9 @@ struct invalid_pbl_exception : public std::exception
  */
 bool remove_local_addon(const std::string& addon);
 
+/** Remove an add-on and persist a completed user-initiated uninstall. */
+bool uninstall_local_addon(const std::string& addon);
+
 /**
  * Returns whether a .pbl file is present for the specified add-on or not.
  */

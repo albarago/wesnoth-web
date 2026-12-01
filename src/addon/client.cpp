@@ -19,6 +19,9 @@
 #include "addon/state.hpp"
 #include "addon/validation.hpp"
 #include "cursor.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "font/pango/escape.hpp"
 #include "formula/string_utils.hpp"
 #include "game_config.hpp"
@@ -413,6 +416,12 @@ bool addons_client::install_addon(config& archive_cfg, const addon_info& info)
 	info.write_minimal(info_cfg);
 	write_addon_install_info(info.id, info_cfg);
 
+#ifdef __EMSCRIPTEN__
+	if(!filesystem::emscripten::syncfs_and_wait()) {
+		gui2::show_error_message(VGETTEXT("The browser could not save the add-on <i>$addon_title</i> to site storage. Check the available space and try again.", i18n_symbols));
+		return false;
+	}
+#endif
 	return true;
 }
 

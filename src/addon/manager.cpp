@@ -17,6 +17,9 @@
 #include "addon/manager.hpp"
 
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "log.hpp"
 #include "serialization/parser.hpp"
 #include "serialization/schema_validator.hpp"
@@ -152,6 +155,18 @@ bool remove_local_addon(const std::string& addon)
 		return false;
 	}
 	return true;
+}
+
+bool uninstall_local_addon(const std::string& addon)
+{
+	if(!remove_local_addon(addon)) {
+		return false;
+	}
+#ifdef __EMSCRIPTEN__
+	return filesystem::emscripten::syncfs_and_wait();
+#else
+	return true;
+#endif
 }
 
 namespace {

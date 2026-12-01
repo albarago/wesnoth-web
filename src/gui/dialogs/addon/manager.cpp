@@ -864,7 +864,7 @@ void addon_manager::uninstall_addon(const addon_info& addon)
 		return;
 	}
 
-	bool success = remove_local_addon(addon.id);
+	bool success = uninstall_local_addon(addon.id);
 
 	if(!success) {
 		gui2::show_error_message(_("The following add-on could not be deleted properly:") + " " + addon.display_title_full());
