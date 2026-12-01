@@ -57,6 +57,7 @@
 #include "wesnothd_connection_error.hpp"
 #include "wml_exception.hpp" // for wml_exception
 
+#ifndef __EMSCRIPTEN__
 #if BOOST_VERSION >= 108800 // v2 is now default
 #  define BOOST_PROCESS_VERSION 1
 #  include <boost/process/v1/child.hpp>
@@ -71,6 +72,8 @@
 #  include <boost/process/windows.hpp>
 #endif
 #endif
+
+#endif // !defined(__EMSCRIPTEN__)
 
 #include <algorithm> // for copy, max, min, stable_sort
 #include <cstdlib>   // for system
@@ -106,7 +109,9 @@ static lg::log_domain log_network("network");
 static lg::log_domain log_enginerefac("enginerefac");
 #define LOG_RG LOG_STREAM(info, log_enginerefac)
 
+#ifndef __EMSCRIPTEN__
 namespace bp = boost::process;
+#endif
 
 game_launcher::game_launcher(const commandline_options& cmdline_opts)
 	: cmdline_opts_(cmdline_opts)
@@ -838,6 +843,9 @@ bool game_launcher::goto_editor()
 
 void game_launcher::start_wesnothd()
 {
+#ifdef __EMSCRIPTEN__
+	throw game::mp_server_error("Connect to the multiplayer server to host a game in the browser.");
+#else
 	std::string wesnothd_program = preferences::get_mp_server_program_name().empty()
 		? filesystem::get_exe_dir() + "/" + filesystem::get_program_invocation("wesnothd")
 		: preferences::get_mp_server_program_name();
@@ -869,6 +877,7 @@ void game_launcher::start_wesnothd()
 		WRN_GENERAL << "Failed to start server " << wesnothd_program << ":\n" << e.what();
 		throw game::mp_server_error("Starting MP server failed!");
 	}
+#endif
 }
 
 bool game_launcher::play_multiplayer(mp_mode mode)

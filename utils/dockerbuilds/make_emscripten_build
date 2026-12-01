@@ -1,0 +1,177 @@
+#!/bin/sh
+
+set -xeu
+
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+repo_root="$(CDPATH= cd -- "${script_dir}/../.." && pwd)"
+experiment_env_file="${WESNOTH_EXPERIMENT_ENV_FILE:-${script_dir}/emscripten/current_experiment.env}"
+if [ -f "${experiment_env_file}" ]; then
+    # shellcheck disable=SC1090
+    . "${experiment_env_file}"
+fi
+
+cd "${script_dir}/emscripten" || exit
+
+docker_image="${DOCKERLOCALIMAGE:-wesnoth/wesnoth:emscripten}"
+output_dir="${OUTPUT_DIR:-${EXP_OUTPUT_DIR:-../emscriptenbuild}}"
+vcpkg_cache_dir="${VCPKG_CACHE_DIR:-${EXP_VCPKG_CACHE_DIR:-../emscripten-vcpkg-cache}}"
+web_history_root="${WESNOTH_WEB_HISTORY_ROOT:-${EXP_WESNOTH_WEB_HISTORY_ROOT:-${repo_root}/output}}"
+# The experiment ID only labels the build-history/bundle output; it is optional.
+experiment_id="${WESNOTH_EXPERIMENT_ID:-${EXP_ID:-local}}"
+experiment_note="${WESNOTH_EXPERIMENT_NOTE:-${EXP_DESCRIPTION:-}}"
+# Defaults are the supported configuration: single-threaded JSPI build.
+use_pthreads="${WESNOTH_USE_PTHREADS:-${EXP_WESNOTH_USE_PTHREADS:-0}}"
+proxy_to_pthread="${WESNOTH_PROXY_TO_PTHREAD:-${EXP_WESNOTH_PROXY_TO_PTHREAD:-0}}"
+pthread_pool_size="${WESNOTH_PTHREAD_POOL_SIZE:-${EXP_WESNOTH_PTHREAD_POOL_SIZE:-4}}"
+package_data="${WESNOTH_PACKAGE_DATA:-${EXP_WESNOTH_PACKAGE_DATA:-1}}"
+data_lz4="${WESNOTH_DATA_LZ4:-${EXP_WESNOTH_DATA_LZ4:-auto}}"
+use_vcpkg="${WESNOTH_USE_VCPKG:-${EXP_WESNOTH_USE_VCPKG:-1}}"
+vcpkg_root="${WESNOTH_VCPKG_ROOT:-${EXP_WESNOTH_VCPKG_ROOT:-/vcpkg-cache/vcpkg}}"
+vcpkg_commit="${WESNOTH_VCPKG_COMMIT:-${EXP_WESNOTH_VCPKG_COMMIT:-}}"
+vcpkg_install_root="${WESNOTH_VCPKG_INSTALL_ROOT:-${EXP_WESNOTH_VCPKG_INSTALL_ROOT:-/vcpkg-cache/installed}}"
+vcpkg_host_triplet="${WESNOTH_VCPKG_HOST_TRIPLET:-${EXP_WESNOTH_VCPKG_HOST_TRIPLET:-}}"
+vcpkg_allow_unsupported="${WESNOTH_VCPKG_ALLOW_UNSUPPORTED:-${EXP_WESNOTH_VCPKG_ALLOW_UNSUPPORTED:-0}}"
+vcpkg_overlay_ports="${WESNOTH_VCPKG_OVERLAY_PORTS:-${EXP_WESNOTH_VCPKG_OVERLAY_PORTS:-/wesnoth/utils/dockerbuilds/emscripten/vcpkg-overlay-ports}}"
+vcpkg_overlay_triplets="${WESNOTH_VCPKG_OVERLAY_TRIPLETS:-${EXP_WESNOTH_VCPKG_OVERLAY_TRIPLETS:-/wesnoth/utils/dockerbuilds/emscripten/vcpkg-overlay-triplets}}"
+vcpkg_binary_cache="${WESNOTH_VCPKG_BINARY_CACHE:-${EXP_WESNOTH_VCPKG_BINARY_CACHE:-/vcpkg-cache/archives}}"
+vcpkg_binary_sources="${WESNOTH_VCPKG_BINARY_SOURCES:-${EXP_WESNOTH_VCPKG_BINARY_SOURCES:-}}"
+parallel_jobs="${WESNOTH_PARALLEL_JOBS:-${EXP_WESNOTH_PARALLEL_JOBS:-}}"
+cmake_build_type="${WESNOTH_CMAKE_BUILD_TYPE:-${EXP_WESNOTH_CMAKE_BUILD_TYPE:-}}"
+default_em_flags="-sLZ4=1 -sJSPI"
+default_em_link_flags="-lidbfs.js"
+extra_em_flags="${WESNOTH_EXTRA_EM_FLAGS:-${EXP_WESNOTH_EXTRA_EM_FLAGS:-${default_em_flags}}}"
+extra_em_link_flags="${WESNOTH_EXTRA_EM_LINK_FLAGS:-${EXP_WESNOTH_EXTRA_EM_LINK_FLAGS:-${default_em_link_flags}}}"
+extra_cmake_args="${WESNOTH_EXTRA_CMAKE_ARGS:-${EXP_WESNOTH_EXTRA_CMAKE_ARGS:-}}"
+boost_dir="${WESNOTH_BOOST_DIR:-${EXP_WESNOTH_BOOST_DIR:-}}"
+cmake_prefix_path="${WESNOTH_CMAKE_PREFIX_PATH:-${EXP_WESNOTH_CMAKE_PREFIX_PATH:-}}"
+vcpkg_target_triplet="${WESNOTH_VCPKG_TARGET_TRIPLET:-${EXP_WESNOTH_VCPKG_TARGET_TRIPLET:-wasm32-emscripten}}"
+
+echo "experiment_id=${experiment_id}"
+echo "experiment_note=${experiment_note}"
+echo "experiment_env_file=${experiment_env_file}"
+echo "resolved_flags=WESNOTH_USE_PTHREADS=${use_pthreads} WESNOTH_PROXY_TO_PTHREAD=${proxy_to_pthread} WESNOTH_CMAKE_BUILD_TYPE=${cmake_build_type} WESNOTH_EXTRA_EM_FLAGS=${extra_em_flags} WESNOTH_EXTRA_EM_LINK_FLAGS=${extra_em_link_flags} WESNOTH_EXTRA_CMAKE_ARGS=${extra_cmake_args}"
+
+rm -rf "${output_dir}"
+mkdir -p "${output_dir}" || exit
+mkdir -p "${vcpkg_cache_dir}" || exit
+mkdir -p "${web_history_root}" || exit
+
+output_dir_mount="$(CDPATH= cd -- "${output_dir}" && pwd)"
+vcpkg_cache_dir_mount="$(CDPATH= cd -- "${vcpkg_cache_dir}" && pwd)"
+web_history_root_abs="$(CDPATH= cd -- "${web_history_root}" && pwd)"
+
+# Clear build volume so each experiment starts fresh (replaces old --tmpfs behavior).
+# Using a Docker volume instead of --tmpfs frees RAM for the wasm-opt ASYNCIFY pass.
+build_vol="${WESNOTH_BUILD_VOL:-wesnoth-web-build}"
+docker volume rm "${build_vol}" >/dev/null 2>&1 || true
+docker volume create "${build_vol}" >/dev/null 2>&1 || true
+# Fix permissions: the volume starts as root-owned; chown to the build user.
+docker run --rm -v "${build_vol}":/build busybox chown "$(id -u):$(id -g)" /build
+
+strip_pthread_pkg_config=0
+if [ "$use_pthreads" != "1" ]; then
+    strip_pthread_pkg_config=1
+fi
+
+docker run --rm \
+    -v "$PWD"/../../..:/wesnoth \
+    -v "${output_dir_mount}":/output \
+    -v "${vcpkg_cache_dir_mount}":/vcpkg-cache \
+    -v "${build_vol}":/build \
+    --entrypoint /wesnoth/utils/dockerbuilds/emscripten/build-web.sh \
+    -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp \
+    -e XDG_CACHE_HOME=/tmp/.cache \
+    -e WESNOTH_USE_PTHREADS="${use_pthreads}" \
+    -e WESNOTH_PROXY_TO_PTHREAD="${proxy_to_pthread}" \
+    -e WESNOTH_PTHREAD_POOL_SIZE="${pthread_pool_size}" \
+    -e WESNOTH_PACKAGE_DATA="${package_data}" \
+    -e WESNOTH_DATA_LZ4="${data_lz4}" \
+    -e WESNOTH_USE_VCPKG="${use_vcpkg}" \
+    -e WESNOTH_VCPKG_ROOT="${vcpkg_root}" \
+    -e WESNOTH_VCPKG_COMMIT="${vcpkg_commit}" \
+    -e WESNOTH_VCPKG_INSTALL_ROOT="${vcpkg_install_root}" \
+    -e WESNOTH_VCPKG_TARGET_TRIPLET="${vcpkg_target_triplet}" \
+    -e WESNOTH_VCPKG_HOST_TRIPLET="${vcpkg_host_triplet}" \
+    -e WESNOTH_VCPKG_ALLOW_UNSUPPORTED="${vcpkg_allow_unsupported}" \
+    -e WESNOTH_VCPKG_OVERLAY_PORTS="${vcpkg_overlay_ports}" \
+    -e WESNOTH_VCPKG_OVERLAY_TRIPLETS="${vcpkg_overlay_triplets}" \
+    -e WESNOTH_VCPKG_BINARY_CACHE="${vcpkg_binary_cache}" \
+    -e WESNOTH_VCPKG_BINARY_SOURCES="${vcpkg_binary_sources}" \
+    -e WESNOTH_STRIP_PTHREAD_PKG_CONFIG="${strip_pthread_pkg_config}" \
+    -e WESNOTH_PARALLEL_JOBS="${parallel_jobs}" \
+    -e WESNOTH_CMAKE_BUILD_TYPE="${cmake_build_type}" \
+    -e WESNOTH_EXTRA_EM_FLAGS="${extra_em_flags}" \
+    -e WESNOTH_EXTRA_EM_LINK_FLAGS="${extra_em_link_flags}" \
+    -e WESNOTH_EXTRA_CMAKE_ARGS="${extra_cmake_args}" \
+    -e WESNOTH_BOOST_DIR="${boost_dir}" \
+    -e WESNOTH_CMAKE_PREFIX_PATH="${cmake_prefix_path}" \
+    "${docker_image}"
+
+hash_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+copy_tree() {
+    src="$1"
+    dst="$2"
+    mkdir -p "${dst}" || exit
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete "${src}/" "${dst}/"
+    else
+        rm -rf "${dst}"
+        mkdir -p "${dst}" || exit
+        cp -a "${src}/." "${dst}/"
+    fi
+}
+
+timestamp_utc="$(date -u +%Y%m%dT%H%M%SZ)"
+history_dir="${web_history_root_abs}/web-build-history"
+mkdir -p "${history_dir}" || exit
+history_file="${history_dir}/${experiment_id}-${timestamp_utc}.txt"
+bundle_root="${web_history_root_abs}/web-build-bundles"
+bundle_dir="${bundle_root}/${experiment_id}-${timestamp_utc}"
+output_dir_abs="$(CDPATH= cd -- "${output_dir}" && pwd)"
+
+{
+    echo "timestamp_utc=${timestamp_utc}"
+    echo "experiment_id=${experiment_id}"
+    echo "experiment_note=${experiment_note}"
+    echo "experiment_env_file=${experiment_env_file}"
+    echo "bundle_dir=${bundle_dir}"
+    echo "git_branch=$(git -C "${repo_root}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+    echo "git_commit=$(git -C "${repo_root}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "output_dir=${output_dir_abs}"
+    echo "docker_image=${docker_image}"
+    echo "WESNOTH_USE_PTHREADS=${use_pthreads}"
+    echo "WESNOTH_PROXY_TO_PTHREAD=${proxy_to_pthread}"
+    echo "WESNOTH_PTHREAD_POOL_SIZE=${pthread_pool_size}"
+    echo "WESNOTH_CMAKE_BUILD_TYPE=${cmake_build_type}"
+    echo "WESNOTH_EXTRA_CMAKE_ARGS=${extra_cmake_args}"
+    echo "WESNOTH_EXTRA_EM_FLAGS=${extra_em_flags}"
+    echo "WESNOTH_EXTRA_EM_LINK_FLAGS=${extra_em_link_flags}"
+    echo "WESNOTH_PACKAGE_DATA=${package_data}"
+    echo "WESNOTH_DATA_LZ4=${data_lz4}"
+    echo "WESNOTH_VCPKG_TARGET_TRIPLET=${vcpkg_target_triplet}"
+    for artifact in index.html wesnoth.js wesnoth.wasm wesnoth.data wesnoth.data.js serve_coi.py; do
+        artifact_path="${output_dir_abs}/${artifact}"
+        if [ -f "${artifact_path}" ]; then
+            echo "${artifact}.sha256=$(hash_file "${artifact_path}")"
+        else
+            echo "${artifact}.sha256=missing"
+        fi
+    done
+} > "${history_file}"
+
+echo "build_history_file=${history_file}"
+mkdir -p "${bundle_dir}" || exit
+copy_tree "${output_dir_abs}" "${bundle_dir}/build"
+cp -f "${history_file}" "${bundle_dir}/build-history.txt"
+if [ -f "${experiment_env_file}" ]; then
+    cp -f "${experiment_env_file}" "${bundle_dir}/experiment.env"
+fi
+echo "build_bundle_dir=${bundle_dir}"

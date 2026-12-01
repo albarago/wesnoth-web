@@ -36,11 +36,13 @@
 #include <boost/filesystem/fstream.hpp>
 #include <boost/iostreams/device/file_descriptor.hpp>
 #include <boost/iostreams/stream.hpp>
+#ifndef __EMSCRIPTEN__
 #if BOOST_VERSION >= 108800 // v2 is now default
 #  define BOOST_PROCESS_VERSION 1
 #  include <boost/process/v1/search_path.hpp>
 #else
 #  include <boost/process.hpp>
+#endif
 #endif
 
 #ifdef _WIN32
@@ -75,7 +77,9 @@ static lg::log_domain log_filesystem("filesystem");
 #define WRN_FS LOG_STREAM(warn, log_filesystem)
 #define ERR_FS LOG_STREAM(err, log_filesystem)
 
+#ifndef __EMSCRIPTEN__
 namespace bp = boost::process;
+#endif
 namespace bfs = boost::filesystem;
 using boost::system::error_code;
 
@@ -1019,6 +1023,8 @@ std::string get_exe_dir()
 
 	bfs::path exe(process_path);
 	return exe.parent_path().string();
+#elif defined(__EMSCRIPTEN__)
+	return get_cwd();
 #else
 	// first check /proc
 	if(bfs::exists("/proc/")) {

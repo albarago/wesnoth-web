@@ -18,6 +18,10 @@
  *  Get and set user-preferences.
  */
 
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
+
 #define GETTEXT_DOMAIN "wesnoth-lib"
 
 #include "preferences/general.hpp"
@@ -159,6 +163,9 @@ void write_preferences()
 			ERR_FS << "error setting permissions of preferences file '" << filesystem::get_prefs_file() << "'";
 		}
 	}
+#endif
+#ifdef __EMSCRIPTEN__
+	filesystem::emscripten::syncfs();
 #endif
 }
 

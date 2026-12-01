@@ -30,6 +30,10 @@
 #include <vector>
 #include <map>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 static lg::log_domain log_draw_man("draw/manager");
 #define ERR_DM LOG_STREAM(err, log_draw_man)
 #define WRN_DM LOG_STREAM(warn, log_draw_man)
@@ -175,6 +179,10 @@ void sparkle()
 		wait_for_vsync();
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Service browser input even when the frame had nothing to redraw.
+	emscripten_sleep(0);
+#endif
 	last_sparkle_ = SDL_GetTicks();
 }
 

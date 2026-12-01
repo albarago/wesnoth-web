@@ -146,6 +146,7 @@ src/test
 error*.log
 boost_test_result.xml
 *build*.sh
+!utils/dockerbuilds/emscripten/build-web.sh
 boost_tests.log
 
 # translations
@@ -222,3 +223,7 @@ clean.sh
 
 # clangd cache
 .cache/clangd
+
+/utils/dockerbuilds/emscripten-vcpkg-cache/
+/utils/dockerbuilds/emscriptenbuild/
+/output/

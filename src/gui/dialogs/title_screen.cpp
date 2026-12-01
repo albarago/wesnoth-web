@@ -58,6 +58,10 @@
 #include "sdl/utils.hpp"
 #include "video.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
+
 #include <algorithm>
 #include <functional>
 
@@ -278,6 +282,23 @@ void title_screen::init_callbacks()
 			set_retval(LAUNCH_GAME);
 		}
 	});
+
+	//
+	// Export / Import saves (web port only)
+	//
+#ifdef __EMSCRIPTEN__
+	register_button(*this, "export_saves", hotkey::HOTKEY_NULL,
+		[] { filesystem::emscripten::export_saves(); });
+	register_button(*this, "import_saves", hotkey::HOTKEY_NULL,
+		[] { filesystem::emscripten::import_saves(); });
+#else
+	if(auto btn = find_widget<button>(this, "export_saves", false, false)) {
+		btn->set_visible(widget::visibility::invisible);
+	}
+	if(auto btn = find_widget<button>(this, "import_saves", false, false)) {
+		btn->set_visible(widget::visibility::invisible);
+	}
+#endif
 
 	//
 	// Addons
