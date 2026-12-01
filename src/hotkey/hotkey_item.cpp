@@ -46,6 +46,34 @@ hotkey_list hotkeys_;
 config default_hotkey_cfg_;
 
 const int TOUCH_MOUSE_INDEX = 255;
+
+unsigned event_mods(const SDL_Event& event)
+{
+#ifdef __EMSCRIPTEN__
+	if(event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+		// DOM keydown, keyup and modifier release can all reach SDL before
+		// the next Wasm frame. Use the captured chord and normalize L/R.
+		const auto mods = event.key.keysym.mod;
+		return ((mods & KMOD_SHIFT) ? KMOD_SHIFT : 0) | ((mods & KMOD_CTRL) ? KMOD_CTRL : 0)
+			| ((mods & KMOD_ALT) ? KMOD_ALT : 0) | ((mods & KMOD_GUI) ? KMOD_GUI : 0);
+	}
+#else
+	(void)event;
+#endif
+	return sdl::get_mods();
+}
+
+#ifdef __EMSCRIPTEN__
+bool is_letter(SDL_Keycode code)
+{
+	return code >= SDLK_a && code <= SDLK_z;
+}
+
+bool is_modifier(SDL_Keycode code)
+{
+	return code >= SDLK_LCTRL && code <= SDLK_RGUI;
+}
+#endif
 }; // namespace
 
 const std::string hotkey_base::get_name() const
@@ -122,11 +150,19 @@ hotkey_ptr create_hotkey(const std::string& id, const SDL_Event& event)
 {
 	hotkey_ptr base = std::make_shared<hotkey_void>();
 	const hotkey_command& command = get_hotkey_command(id);
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 
 	switch(event.type) {
 	case SDL_KEYUP: {
+#ifdef __EMSCRIPTEN__
+		if(is_modifier(event.key.keysym.sym) || event.key.keysym.sym == SDLK_UNKNOWN) {
+			return nullptr;
+		}
+#endif
 		if(mods & KMOD_CTRL || mods & KMOD_ALT || mods & KMOD_GUI || CKey::is_uncomposable(event.key)
+#ifdef __EMSCRIPTEN__
+			|| is_letter(event.key.keysym.sym)
+#endif
 			|| command.toggle) {
 			auto keyboard = std::make_shared<hotkey_keyboard>();
 			base = std::dynamic_pointer_cast<hotkey_base>(keyboard);
@@ -145,6 +181,11 @@ hotkey_ptr create_hotkey(const std::string& id, const SDL_Event& event)
 		base = std::dynamic_pointer_cast<hotkey_base>(keyboard);
 		std::string text = std::string(event.text.text);
 		keyboard->set_text(text);
+#ifdef __EMSCRIPTEN__
+		// A browser may send text first; this binding must work immediately
+		// as well as after reloading it from its saved key name.
+		keyboard->set_keycode(SDL_GetKeyFromName(text.c_str()));
+#endif
 		if(text == ":" || text == "`") {
 			mods = mods & ~KMOD_SHIFT;
 		}
@@ -265,16 +306,27 @@ const std::string hotkey_keyboard::get_name_helper() const
 
 bool hotkey_keyboard::matches_helper(const SDL_Event& event) const
 {
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 	const hotkey_command& command = get_hotkey_command(get_command());
 
 	if((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)
-		&& (mods & KMOD_CTRL || mods & KMOD_ALT || mods & KMOD_GUI || command.toggle || CKey::is_uncomposable(event.key))
+		&& (mods & KMOD_CTRL || mods & KMOD_ALT || mods & KMOD_GUI || command.toggle || CKey::is_uncomposable(event.key)
+#ifdef __EMSCRIPTEN__
+			|| is_letter(event.key.keysym.sym)
+#endif
+		)
 	) {
 		return event.key.keysym.sym == keycode_ && mods == mod_;
 	}
 
 	if(event.type == SDL_TEXTINPUT && !command.toggle) {
+#ifdef __EMSCRIPTEN__
+		// These bindings already dispatch on KEYDOWN. Leave subsequent text
+		// input available to a focused editor without executing them twice.
+		if(is_letter(keycode_)) {
+			return false;
+		}
+#endif
 		std::string text = std::string(event.text.text);
 		boost::algorithm::to_lower(text);
 		if(text == ":" || text == "`") {
@@ -462,7 +514,7 @@ bool is_hotkeyable_event(const SDL_Event& event)
 		return true;
 	}
 
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 
 	if(mods & KMOD_CTRL || mods & KMOD_ALT || mods & KMOD_GUI) {
 		return event.type == SDL_KEYUP;

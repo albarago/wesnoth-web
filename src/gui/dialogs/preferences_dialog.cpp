@@ -923,9 +923,7 @@ void preferences_dialog::add_hotkey_callback(listbox& hotkeys)
 void preferences_dialog::default_hotkey_callback()
 {
 #ifdef __EMSCRIPTEN__
-	// Restore the stock bindings (e.g. Ctrl+P) before reporting success, so they
-	// work as soon as the message is dismissed, then drop the saved customizations.
-	hotkey::reset_default_hotkeys();
+	// clear_hotkeys restores the stock bindings and removes saved overrides.
 	preferences::clear_hotkeys();
 
 	gui2::show_transient_message(_("Hotkeys Reset"), _("All hotkeys have been reset to their default values."));
