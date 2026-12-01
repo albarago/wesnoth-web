@@ -20,6 +20,7 @@
 #include "addon/validation.hpp"
 #include "cursor.hpp"
 #ifdef __EMSCRIPTEN__
+#include "filesystem.hpp"
 #include "filesystem_emscripten.hpp"
 #endif
 #include "font/pango/escape.hpp"
