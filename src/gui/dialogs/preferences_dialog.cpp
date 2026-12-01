@@ -22,6 +22,7 @@
 #include "events.hpp"
 #include "filesystem.hpp"
 #include "formatter.hpp"
+#include "font/escape.hpp"
 #include "formula/string_utils.hpp"
 #include "game_data.hpp"
 #include "gettext.hpp"
@@ -64,6 +65,7 @@
 #include "gui/widgets/window.hpp"
 
 #include <functional>
+#include <iterator>
 #include <numeric>
 
 namespace gui2::dialogs
@@ -196,7 +198,7 @@ widget_data preferences_dialog::get_friends_list_row_data(const acquaintance& en
 	}
 
 	if(!entry.get_notes().empty()) {
-		notes = " <small>(" + entry.get_notes() + ")</small>";
+		notes = " <small>(" + font::escape_text(entry.get_notes()) + ")</small>";
 	}
 
 	item["use_markup"] = "true";
@@ -204,7 +206,7 @@ widget_data preferences_dialog::get_friends_list_row_data(const acquaintance& en
 	item["label"] = "misc/status-" + image;
 	data.emplace("friend_icon", item);
 
-	item["label"] = entry.get_nick() + notes;
+	item["label"] = font::escape_text(entry.get_nick()) + notes;
 	data.emplace("friend_name", item);
 
 	item["label"] = "<small>" + descriptor + "</small>";
@@ -269,55 +271,40 @@ void preferences_dialog::add_friend_list_entry(const bool is_friend, text_box& t
 
 	listbox& list = find_widget<listbox>(this, "friends_list", false);
 
-	//
-	// If this is a new entry, just add a new row. If it's not, we find the relevant
-	// row, remove it, and add a new row with the updated data. Should probably come
-	// up with a more elegant way to do this... the only reason I'm using the remove
-	// -and-replace method is to prevent any issues with the widgets' layout sizes.
-	//
-	if(added_new) {
-		list.add_row(get_friends_list_row_data(*entry));
-	} else {
-		for(unsigned i = 0; i < list.get_item_count(); ++i) {
-			grid* row_grid = list.get_row_grid(i);
-
-			if(find_widget<label>(row_grid, "friend_name", false).get_label() == entry->get_nick()) {
-				list.remove_row(i);
-				list.add_row(get_friends_list_row_data(*entry), i);
-
-				break;
-			}
-		}
+	// Selection uses the acquaintance map's ordering. Insert and replace at that same index.
+	const auto& entries = get_acquaintances();
+	const auto row = std::distance(entries.begin(), entries.find(entry->get_nick()));
+	if(!added_new) {
+		list.remove_row(row);
 	}
+	list.add_row(get_friends_list_row_data(*entry), row);
 
 	update_friends_list_controls(list);
 }
 
 void preferences_dialog::remove_friend_list_entry(listbox& friends_list, text_box& textbox)
 {
-	const int selected_row = std::max(0, friends_list.get_selected_row());
-
-	std::map<std::string, acquaintance>::const_iterator who = get_acquaintances().begin();
-	std::advance(who, selected_row);
-
-	const std::string to_remove = !textbox.text().empty() ? textbox.text() : who->second.get_nick();
-
-	if(to_remove.empty()) {
-		gui2::show_transient_message("", _("No username specified"));
-		return;
+	const auto& entries = get_acquaintances();
+	std::string nick = textbox.text();
+	if(nick.empty()) {
+		const int selected = friends_list.get_selected_row();
+		if(selected < 0 || static_cast<std::size_t>(selected) >= entries.size()) {
+			gui2::show_transient_message("", _("No username specified"));
+			return;
+		}
+		nick = std::next(entries.begin(), selected)->first;
 	}
-
-	if(!remove_acquaintance(to_remove)) {
+	const auto entry = entries.find(nick.substr(0, nick.find(' ')));
+	if(entry == entries.end()) {
 		gui2::show_transient_error_message(_("Not on friends or ignore lists"));
 		return;
 	}
-
+	const auto row = std::distance(entries.begin(), entry);
+	remove_acquaintance(nick);
 	textbox.clear();
+	friends_list.remove_row(row);
 
-	listbox& list = find_widget<listbox>(this, "friends_list", false);
-	list.remove_row(selected_row);
-
-	update_friends_list_controls(list);
+	update_friends_list_controls(friends_list);
 }
 
 template<bool(*toggle_getter)(), bool(*toggle_setter)(bool), int(*vol_getter)(), void(*vol_setter)(int)>
