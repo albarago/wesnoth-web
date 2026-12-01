@@ -482,6 +482,12 @@ void pump()
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Apply browser viewport/fullscreen changes before polling, so any
+	// resulting SIZE_CHANGED event is handled in this same pump.
+	video::sync_browser_viewport();
+#endif
+
 	pump_info info;
 
 	// Used to keep track of double click events
@@ -609,6 +615,11 @@ void pump()
 				LOG_DP << "events/SIZE_CHANGED "
 					<< event.window.data1 << 'x' << event.window.data2;
 				video::update_buffers(false);
+#ifdef __EMSCRIPTEN__
+				// No EXPOSED follows on the web, and a canvas resize has
+				// cleared the WebGL frame; redraw everything.
+				draw_manager::invalidate_all();
+#endif
 				break;
 
 			// Resized comes after size_changed.

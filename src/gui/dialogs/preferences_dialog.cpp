@@ -131,11 +131,22 @@ preferences_dialog::preferences_dialog(const PREFERENCE_VIEW initial_view)
 void preferences_dialog::set_resolution_list(menu_button& res_list)
 {
 	resolutions_ = video::get_available_resolutions(true);
+#ifdef __EMSCRIPTEN__
+	const point browser_fit = video::browser_fit_resolution();
+#endif
 
 	std::vector<config> options;
 	for(const point& res : resolutions_) {
 		config option;
 		option["label"] = formatter() << res.x << font::unicode_multiplication_sign << res.y;
+#ifdef __EMSCRIPTEN__
+		if(res == browser_fit) {
+			// The maximum item selects automatic sizing to the browser viewport.
+			option["details"] = formatter() << "<span color='#777777'>(" << _("Fit to window") << ")</span>";
+			options.push_back(std::move(option));
+			continue;
+		}
+#endif
 
 		const int div = std::gcd(res.x, res.y);
 		const int x_ratio = res.x / div;

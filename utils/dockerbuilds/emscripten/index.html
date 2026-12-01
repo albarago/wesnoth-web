@@ -15,20 +15,31 @@
         height: 100%;
         overflow: hidden;
         background: #000;
+      }
+
+      body {
+        position: fixed;
+        inset: 0;
         display: flex;
         justify-content: center;
         align-items: center;
+        touch-action: none;
+        overscroll-behavior: none;
       }
 
       #canvas {
         display: block;
+        flex: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
         outline: none;
-        /* No CSS width/height override — let the canvas display at its native
-         backing-store size (1280x720). On Emscripten, SDL2 uses
-         getBoundingClientRect() for SDL_GetWindowSize. If CSS stretches the
-         canvas beyond the backing store, SDL reports the CSS size for GUI
-         layout but renders to the smaller backing store, causing mismatched
-         dialog sizing. Keeping CSS size == backing store avoids this. */
+        touch-action: none;
+        /* The engine owns the backing-store size (canvas.width/height); this
+         page only presents it: centered on black, scaled down uniformly by
+         presentCanvas() when it is larger than the viewport. SDL maps
+         pointer coordinates from the displayed CSS size to the backing
+         store itself, so no other coordinate conversion happens here. */
       }
 
       /* ── Loading overlay ─────────────────────────────────────────── */
@@ -125,6 +136,44 @@
         };
 
         const canvas = document.getElementById("canvas");
+
+        // ── Canvas presentation (letterbox + fit-down) ───────────────
+        // Never touches canvas.width/height; only the displayed CSS size.
+        // At 1:1 no inline size is set, so CSS size == backing store.
+        function presentCanvas() {
+          const bw = canvas.width;
+          const bh = canvas.height;
+          const vw = Math.max(1, Math.floor(window.innerWidth));
+          const vh = Math.max(1, Math.floor(window.innerHeight));
+          const scale = bw > 2 && bh > 2 ? Math.min(1, vw / bw, vh / bh) : 1;
+          if (scale >= 1) {
+            canvas.style.removeProperty("width");
+            canvas.style.removeProperty("height");
+          } else {
+            canvas.style.width = Math.max(1, Math.floor(bw * scale)) + "px";
+            canvas.style.height = Math.max(1, Math.floor(bh * scale)) + "px";
+          }
+        }
+        let presentQueued = false;
+        function queuePresent() {
+          if (presentQueued) return;
+          presentQueued = true;
+          requestAnimationFrame(() => {
+            presentQueued = false;
+            presentCanvas();
+          });
+        }
+        new MutationObserver(presentCanvas).observe(canvas, {
+          attributes: true,
+          attributeFilter: ["width", "height"],
+        });
+        window.addEventListener("resize", queuePresent);
+        window.addEventListener("orientationchange", queuePresent);
+        window.visualViewport?.addEventListener("resize", queuePresent);
+        document.addEventListener("fullscreenchange", queuePresent);
+        document.addEventListener("webkitfullscreenchange", queuePresent);
+        presentCanvas();
+
         const bootTime = performance.now();
         const now = () => ((performance.now() - bootTime) / 1000).toFixed(2);
         const log = (text) => console.log(`[${now()}s] ${text}`);
@@ -225,7 +274,6 @@
           arguments: [
             "--no-log-to-file",
             "--windowed",
-            "--resolution=1280x720",
             "--data-dir=/",
             "--userdata-dir=/userdata",
             "--userconfig-dir=/userdata",

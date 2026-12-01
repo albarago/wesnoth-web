@@ -40,6 +40,80 @@
 #include <cassert>
 #include <vector>
 
+#ifdef __EMSCRIPTEN__
+#include <algorithm>
+#include <emscripten.h>
+
+// Browser viewport and fullscreen helpers. The engine owns the canvas
+// backing-store size (through SDL_SetWindowSize); the shell page only owns
+// how that canvas is presented (centering and CSS fit-down). These helpers
+// only report browser state and request fullscreen; they never resize the
+// canvas themselves.
+EM_JS(void, wesnoth_web_viewport_init, (), {
+	if (Module.wesnothViewport) return;
+	var vp = Module.wesnothViewport = { dirty: true, pending: false };
+	var mark = function() { vp.dirty = true; };
+	var settle = function() { vp.pending = false; vp.dirty = true; };
+	window.addEventListener("resize", mark);
+	window.addEventListener("orientationchange", mark);
+	if (window.visualViewport) window.visualViewport.addEventListener("resize", mark);
+	if (screen.orientation && screen.orientation.addEventListener) {
+		screen.orientation.addEventListener("change", mark);
+	}
+	["fullscreenchange", "webkitfullscreenchange", "fullscreenerror", "webkitfullscreenerror"]
+		.forEach(function(name) { document.addEventListener(name, settle); });
+});
+
+EM_JS(int, wesnoth_web_viewport_take_dirty, (), {
+	var vp = Module.wesnothViewport;
+	if (!vp || !vp.dirty) return 0;
+	vp.dirty = false;
+	return 1;
+});
+
+EM_JS(int, wesnoth_web_viewport_width, (), {
+	return Math.max(1, Math.floor(window.innerWidth || document.documentElement.clientWidth || 1));
+});
+
+EM_JS(int, wesnoth_web_viewport_height, (), {
+	return Math.max(1, Math.floor(window.innerHeight || document.documentElement.clientHeight || 1));
+});
+
+EM_JS(int, wesnoth_web_is_phone, (), {
+	var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+	var touch = coarse || (navigator.maxTouchPoints || 0) > 0;
+	var shortSide = Math.min(screen.width || 0, screen.height || 0);
+	return touch && shortSide > 0 && shortSide < 600 ? 1 : 0;
+});
+
+EM_JS(int, wesnoth_web_is_fullscreen, (), {
+	return (document.fullscreenElement || document.webkitFullscreenElement) ? 1 : 0;
+});
+
+EM_JS(int, wesnoth_web_fullscreen_pending, (), {
+	var vp = Module.wesnothViewport;
+	return vp && vp.pending ? 1 : 0;
+});
+
+EM_JS(void, wesnoth_web_request_fullscreen, (int on), {
+	var vp = Module.wesnothViewport;
+	var fail = function() { if (vp) { vp.pending = false; vp.dirty = true; } };
+	var d = document;
+	var el = d.documentElement;
+	var active = !!(d.fullscreenElement || d.webkitFullscreenElement);
+	try {
+		var fn = on ? (el.requestFullscreen || el.webkitRequestFullscreen)
+		            : (d.exitFullscreen || d.webkitExitFullscreen);
+		if (!fn || active == !!on) { fail(); return; }
+		if (vp) vp.pending = true;
+		var p = fn.call(on ? el : d);
+		if (p && p.catch) p.catch(fail);
+	} catch (e) {
+		fail();
+	}
+});
+#endif
+
 static lg::log_domain log_display("display");
 #define LOG_DP LOG_STREAM(info, log_display)
 #define ERR_DP LOG_STREAM(err, log_display)
@@ -67,6 +141,76 @@ rect input_area_ = {};
 
 #ifdef __EMSCRIPTEN__
 bool emscripten_direct_render_fallback_ = false;
+
+/** Smallest automatic phone resolution: 16:9 and covering 800x540. */
+const point web_phone_min_ = {960, 540};
+
+/** Browser-only preference keys; native xresolution/yresolution are untouched. */
+const std::string web_pref_fit = "browser_resolution_fit";
+const std::string web_pref_x = "browser_xresolution";
+const std::string web_pref_y = "browser_yresolution";
+
+point web_min_resolution()
+{
+	return {preferences::min_window_width, preferences::min_window_height};
+}
+
+point web_fit_for(const point& viewport, bool phone)
+{
+	const point min_res = web_min_resolution();
+	const point v{std::max(1, viewport.x), std::max(1, viewport.y)};
+
+	if(phone) {
+		// Largest 16:9 that fits, in either orientation; the shell letterboxes it.
+		int w = std::min(v.x, (v.y * 16) / 9);
+		w -= w % 16;
+		const int h = (w * 9) / 16;
+		if(w < web_phone_min_.x || h < web_phone_min_.y) {
+			return web_phone_min_;
+		}
+		return {w, h};
+	}
+
+	// Desktop: the whole viewport, no imposed aspect ratio. If the viewport
+	// is below the engine minimum, grow the logical size so that, once the
+	// shell scales it down uniformly, it exactly fills the viewport.
+	const double s = std::min({1.0,
+		static_cast<double>(v.x) / min_res.x,
+		static_cast<double>(v.y) / min_res.y});
+	return {
+		std::max(min_res.x, static_cast<int>(v.x / s)),
+		std::max(min_res.y, static_cast<int>(v.y / s))
+	};
+}
+
+point web_fit_resolution()
+{
+	return web_fit_for(
+		{wesnoth_web_viewport_width(), wesnoth_web_viewport_height()},
+		wesnoth_web_is_phone() != 0);
+}
+
+bool web_fit_mode()
+{
+	return preferences::get(web_pref_fit, true);
+}
+
+/** Resolution the browser policy wants right now. */
+point web_target_resolution()
+{
+	const point fit = web_fit_resolution();
+	if(wesnoth_web_is_fullscreen() || web_fit_mode()) {
+		return fit;
+	}
+	const point min_res = web_min_resolution();
+	const int mx = preferences::get_as_attribute(web_pref_x).to_int();
+	const int my = preferences::get_as_attribute(web_pref_y).to_int();
+	if(mx <= 0 || my <= 0) {
+		return fit;
+	}
+	// Clamp for display only; the saved manual choice is never rewritten here.
+	return {std::clamp(mx, min_res.x, fit.x), std::clamp(my, min_res.y, fit.y)};
+}
 #endif
 
 } // anon namespace
@@ -265,6 +409,12 @@ bool update_framebuffer()
 	} else {
 		scale = std::min(max_scale, preferences::pixel_scale());
 	}
+#ifdef __EMSCRIPTEN__
+	// Logical-size scaling is disabled on the web (see sdl::window::
+	// set_logical_size), so the game canvas is always the output size.
+	// A pixel scale above 1 (e.g. on a large Fit viewport) would mismatch it.
+	scale = 1;
+#endif
 	// Cache it for easy access.
 	if (pixel_scale_ != scale) {
 		pixel_scale_ = scale;
@@ -392,12 +542,27 @@ void init_window(bool hidden)
 	const int x = preferences::fullscreen() ? SDL_WINDOWPOS_UNDEFINED : SDL_WINDOWPOS_CENTERED;
 	const int y = preferences::fullscreen() ? SDL_WINDOWPOS_UNDEFINED : SDL_WINDOWPOS_CENTERED;
 
+	uint32_t window_flags = 0;
+
+#ifdef __EMSCRIPTEN__
+	// The engine is the only owner of the canvas backing store. The window
+	// is deliberately not SDL_WINDOW_RESIZABLE: SDL's Emscripten backend
+	// would otherwise reset the backing store from CSS on every browser
+	// resize (clearing the frame even when the size is unchanged) and
+	// compete with this policy. Browser fullscreen is also handled here,
+	// not through SDL's canvas fullscreen strategy (which rescales the canvas).
+	wesnoth_web_viewport_init();
+	const point res = web_target_resolution();
+	const int w = res.x;
+	const int h = res.y;
+	window_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+	// A browser page cannot start in fullscreen without a user gesture.
+	preferences::_set_fullscreen(false);
+#else
 	// Dimensions
 	const point res = preferences::resolution();
 	const int w = res.x;
 	const int h = res.y;
-
-	uint32_t window_flags = 0;
 
 	// Add any more default flags here
 	window_flags |= SDL_WINDOW_RESIZABLE;
@@ -408,6 +573,7 @@ void init_window(bool hidden)
 	} else if(preferences::maximized()) {
 		window_flags |= SDL_WINDOW_MAXIMIZED;
 	}
+#endif
 
 	if(hidden) {
 		LOG_DP << "hiding main window";
@@ -798,6 +964,35 @@ std::vector<point> get_available_resolutions(const bool include_current)
 		return result;
 	}
 
+#ifdef __EMSCRIPTEN__
+	{
+		// Browser display modes are just the screen size, which can exceed
+		// the page viewport. Offer common sizes between the engine minimum
+		// and the automatic Fit size, with the Fit size as the maximum item.
+		static const point ladder[] = {
+			{800, 600}, {960, 540}, {1024, 576}, {1024, 768}, {1152, 648},
+			{1280, 720}, {1280, 800}, {1280, 1024}, {1366, 768}, {1440, 900},
+			{1600, 900}, {1680, 1050}, {1920, 1080}, {1920, 1200},
+			{2560, 1440}, {2560, 1600}, {3840, 2160},
+		};
+		const point min_res = web_min_resolution();
+		const point fit = web_fit_resolution();
+		result.push_back(min_res);
+		for(const point& p : ladder) {
+			if(p.x >= min_res.x && p.y >= min_res.y && p.x <= fit.x && p.y <= fit.y) {
+				result.push_back(p);
+			}
+		}
+		result.push_back(fit);
+		if(include_current) {
+			result.push_back(current_resolution());
+		}
+		std::sort(result.begin(), result.end());
+		result.erase(std::unique(result.begin(), result.end()), result.end());
+		return result;
+	}
+#endif
+
 	const int display_index = window->get_display_index();
 
 	const int modes = SDL_GetNumDisplayModes(display_index);
@@ -855,8 +1050,59 @@ bool is_fullscreen()
 	if (testing_) {
 		return true;
 	}
+#ifdef __EMSCRIPTEN__
+	return wesnoth_web_is_fullscreen() != 0;
+#else
 	return (window->get_flags() & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+#endif
 }
+
+#ifdef __EMSCRIPTEN__
+point browser_fit_resolution()
+{
+	return web_fit_resolution();
+}
+
+/**
+ * Apply the browser resolution policy. Resizes the backing store only when
+ * the target differs (a resize clears the WebGL frame), then makes sure the
+ * framebuffer matches and everything is redrawn.
+ */
+static bool apply_browser_resolution()
+{
+	if(!window || headless_ || testing_) {
+		return false;
+	}
+	const point target = web_target_resolution();
+	bool changed = false;
+	if(point(window->get_size()) != target) {
+		LOG_DP << "browser resolution " << point(window->get_size()) << " -> " << target;
+		// Queues SDL_WINDOWEVENT_SIZE_CHANGED, which relayouts GUI2 windows.
+		window->set_size(target.x, target.y);
+		changed = true;
+	}
+	update_framebuffer();
+	// SDL's web backend never sends EXPOSED, so redraw explicitly.
+	draw_manager::invalidate_all();
+	return changed;
+}
+
+void sync_browser_viewport()
+{
+	if(!window || headless_ || testing_ || !wesnoth_web_viewport_take_dirty()) {
+		return;
+	}
+	// Keep the preference in step with the real browser state (Esc exit,
+	// denied request), but not while a request is still in flight.
+	if(!wesnoth_web_fullscreen_pending()) {
+		const bool fs = wesnoth_web_is_fullscreen() != 0;
+		if(fs != preferences::fullscreen()) {
+			preferences::_set_fullscreen(fs);
+		}
+	}
+	apply_browser_resolution();
+}
+#endif
 
 void set_fullscreen(bool fullscreen)
 {
@@ -864,6 +1110,13 @@ void set_fullscreen(bool fullscreen)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Fullscreen the page (not the canvas), so the same viewport policy and
+	// shell letterboxing apply; sync_browser_viewport() resizes on change.
+	if(window) {
+		wesnoth_web_request_fullscreen(fullscreen ? 1 : 0);
+	}
+#else
 	// Only do anything if the current value differs from the desired value
 	if (window && is_fullscreen() != fullscreen) {
 		if (fullscreen) {
@@ -877,6 +1130,7 @@ void set_fullscreen(bool fullscreen)
 		}
 		update_buffers();
 	}
+#endif
 
 	// Update the config value in any case.
 	preferences::_set_fullscreen(fullscreen);
@@ -889,6 +1143,27 @@ void toggle_fullscreen()
 
 bool set_resolution(const point& resolution)
 {
+#ifdef __EMSCRIPTEN__
+	if(window && !headless_ && !testing_) {
+		// Choosing the maximum (Fit) item selects automatic mode; anything
+		// else is a manual mode that persists independently of later
+		// viewport clamping.
+		const bool was_fit = web_fit_mode();
+		const point fit = web_fit_resolution();
+		const bool fit_mode = resolution == fit;
+		preferences::set(web_pref_fit, fit_mode);
+		if(!fit_mode) {
+			const point min_res = web_min_resolution();
+			preferences::set(web_pref_x, std::max(resolution.x, min_res.x));
+			preferences::set(web_pref_y, std::max(resolution.y, min_res.y));
+		}
+		LOG_DP << "browser resolution mode " << (fit_mode ? "fit" : "manual")
+		       << " " << resolution;
+		const bool changed = apply_browser_resolution();
+		return changed || was_fit != fit_mode;
+	}
+#endif
+
 	if(resolution == current_resolution()) {
 		return false;
 	}

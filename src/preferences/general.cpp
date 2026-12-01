@@ -126,7 +126,11 @@ void prefs_event_handler::handle_window_event(const SDL_Event& event)
 
 	switch(event.window.event) {
 	case SDL_WINDOWEVENT_RESIZED:
+#ifndef __EMSCRIPTEN__
+		// On the web the window size is derived from the viewport (and may be
+		// clamped); the chosen mode is saved by video::set_resolution only.
 		_set_resolution(video::window_size());
+#endif
 
 		break;
 
