@@ -22,7 +22,7 @@
 #include "events.hpp"
 #include "filesystem.hpp"
 #include "formatter.hpp"
-#include "font/escape.hpp"
+#include "font/pango/escape.hpp"
 #include "formula/string_utils.hpp"
 #include "game_data.hpp"
 #include "gettext.hpp"
