@@ -19,6 +19,8 @@
 
 #include <SDL2/SDL_keycode.h>
 
+#include <cstdint>
+
 #include <string>
 
 namespace gui2::dialogs
@@ -38,6 +40,22 @@ private:
 	const std::string& hotkey_id_;
 
 	hotkey::hotkey_ptr new_binding_;
+
+#ifdef __EMSCRIPTEN__
+	/** A touch began while this dialog was open (finger or touch-origin mouse down). */
+	bool touch_down_;
+
+	/** That touch reported SDL finger events, so its FINGERUP ends it. */
+	bool touch_has_finger_;
+
+	/** SDL ticks of the last finger event seen, for browser compatibility mouse events. */
+	uint32_t last_finger_ticks_;
+
+	bool is_touch_mouse_event(const SDL_Event& event) const;
+
+	/** Handles touch input; returns true if the event was consumed. */
+	bool handle_touch_event(const SDL_Event& event);
+#endif
 
 	void sdl_event_callback(const SDL_Event& event);
 

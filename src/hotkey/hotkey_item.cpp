@@ -40,7 +40,10 @@ namespace hotkey
 namespace
 {
 hotkey_list hotkeys_;
-game_config_view default_hotkey_cfg_;
+// Owned copy of the stock [hotkey] entries. A game_config_view only holds
+// references into the game and add-on configs, which can be reloaded or
+// dropped later, leaving Reset with stale or no defaults.
+config default_hotkey_cfg_;
 
 const int TOUCH_MOUSE_INDEX = 255;
 }; // namespace
@@ -369,17 +372,27 @@ const hotkey_ptr get_hotkey(const SDL_Event& event)
 	return std::make_shared<hotkey_void>();
 }
 
-void load_default_hotkeys(const game_config_view& cfg)
+static void apply_default_hotkeys()
 {
 	hotkey_list new_hotkeys;
-	for(const config& hk : cfg.child_range("hotkey")) {
+	for(const config& hk : default_hotkey_cfg_.child_range("hotkey")) {
 		if(hotkey_ptr item = load_from_config(hk); !item->null()) {
 			new_hotkeys.push_back(std::move(item));
 		}
 	}
 
-	default_hotkey_cfg_ = cfg;
 	hotkeys_.swap(new_hotkeys);
+}
+
+void load_default_hotkeys(const game_config_view& cfg)
+{
+	config defaults;
+	for(const config& hk : cfg.child_range("hotkey")) {
+		defaults.add_child("hotkey", hk);
+	}
+
+	default_hotkey_cfg_.swap(defaults);
+	apply_default_hotkeys();
 }
 
 void load_custom_hotkeys(const game_config_view& cfg)
@@ -396,8 +409,8 @@ void reset_default_hotkeys()
 {
 	hotkeys_.clear();
 
-	if(!default_hotkey_cfg_.child_range("hotkey").empty()) {
-		load_default_hotkeys(default_hotkey_cfg_);
+	if(default_hotkey_cfg_.has_child("hotkey")) {
+		apply_default_hotkeys();
 	} else {
 		ERR_G << "no default hotkeys set yet; all hotkeys are now unassigned!";
 	}
