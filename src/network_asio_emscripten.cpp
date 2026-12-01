@@ -46,16 +46,11 @@ static lg::log_domain log_network("network");
 // State lives on Module._wsConns keyed by integer ID.
 // Callbacks buffer received data in JS arrays; C++ drains via wa_ws_recv.
 //
-EM_JS(char*, wa_get_ws_proxy_url, (), {
-	var url = Module["wsProxyUrl"] || (location.protocol === "https:" ? "wss://" + location.host + "/relay" : "ws://127.0.0.1:8041");
-	var len = lengthBytesUTF8(url) + 1;
-	var buf = _malloc(len);
-	stringToUTF8(url, buf, len);
-	return buf;
-});
+EM_JS_DEPS(wesnoth_ws_strings, "$UTF8ToString");
 
-EM_JS(int, wa_ws_connect, (const char* url_ptr), {
-	var url = UTF8ToString(url_ptr);
+EM_JS(int, wa_ws_connect, (const char* host, const char* port), {
+	var base = Module["wsProxyUrl"] || (location.protocol === "https:" ? "wss://" + location.host + "/relay" : "ws://127.0.0.1:8041");
+	var url = base + "/" + UTF8ToString(host) + "/" + UTF8ToString(port);
 	if (!Module._wsConns) {
 		Module._wsConns = {};
 		Module._wsNextId = 0;

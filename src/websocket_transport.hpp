@@ -20,10 +20,7 @@ public:
 	websocket_transport(std::string host, const std::string& port, const char* ca_file = "/data/certificates/cacert.pem")
 		: host_(std::move(host)), ca_file_(ca_file), deadline_(clock::now() + std::chrono::seconds(30))
 	{
-		std::unique_ptr<char, decltype(&std::free)> base(wa_get_ws_proxy_url(), std::free);
-		if(!base) throw Error("Missing WebSocket relay URL");
-		const auto url = std::string(base.get()) + "/" + host_ + "/" + port;
-		id_ = wa_ws_connect(url.c_str());
+		id_ = wa_ws_connect(host_.c_str(), port.c_str());
 		if(id_ <= 0) throw Error("Cannot create WebSocket connection");
 	}
 	websocket_transport(const websocket_transport&) = delete;

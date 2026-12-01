@@ -29,11 +29,8 @@
 
 extern "C" {
 
-/** Returns the proxy URL from Module.wsProxyUrl (caller must free()). */
-char* wa_get_ws_proxy_url();
-
-/** Opens a WebSocket to the given URL. Returns connection ID > 0. */
-int wa_ws_connect(const char* url_ptr);
+/** Opens the configured relay route for the given host and port. */
+int wa_ws_connect(const char* host, const char* port);
 
 /** Returns connection state: 0=connecting, 1=open, 2=closed, 3=error, -1=invalid. */
 int wa_ws_state(int id);
