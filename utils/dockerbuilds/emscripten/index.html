@@ -246,17 +246,28 @@
               FS.mount(IDBFS, {}, "/userdata");
 
               Module.addRunDependency("idbfs-populate");
-              FS.syncfs(true, function (err) {
+              FS.syncfs(true, async function (err) {
                 if (err) console.error("[IDBFS] populate error:", err);
-                else log("IDBFS: populated from IndexedDB");
+                if (window.wesnothPrepareAcceptance) {
+                  try {
+                    await window.wesnothPrepareAcceptance({FS, arguments: Module.arguments});
+                  } catch (error) {
+                    showError(error.message);
+                    return;
+                  }
+                }
                 Module.removeRunDependency("idbfs-populate");
               });
             },
           ],
           postRun: [() => log("postRun")],
-          print: (text) => log(String(text)),
+          print: (text) => {
+            log(String(text));
+            window.wesnothAcceptanceLog?.(String(text));
+          },
           printErr: (text) => {
             console.warn(`[${now()}s] ${String(text)}`);
+            window.wesnothAcceptanceLog?.(String(text));
           },
           setStatus: (text) => {
             if (text) log(text);

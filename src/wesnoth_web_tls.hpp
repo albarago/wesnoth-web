@@ -35,7 +35,7 @@ public:
             if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(session_.get()), hostname.c_str()) != 1) {
                 throw Error("Invalid TLS server IP address");
             }
-        } else if (SSL_set1_host(session_.get(), hostname.c_str()) != 1 ||
+        } else if (X509_VERIFY_PARAM_set1_host(SSL_get0_param(session_.get()), hostname.c_str(), 0) != 1 ||
                    SSL_set_tlsext_host_name(session_.get(), hostname.c_str()) != 1) {
             throw Error("Cannot set TLS server identity");
         }
