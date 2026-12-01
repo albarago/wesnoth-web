@@ -31,7 +31,7 @@ def main() -> None:
     args = parse_args()
     handler = functools.partial(COIRequestHandler, directory=args.directory)
     httpd = ThreadingHTTPServer((args.host, args.port), handler)
-    print(f"Serving {args.directory} on http://{args.host}:{args.port}", flush=True)
+    print(f"Serving {args.directory} on http://{args.host}:{httpd.server_port}", flush=True)
     httpd.serve_forever()
 
 
