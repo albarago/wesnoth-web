@@ -17,6 +17,7 @@
 #include "gui/dialogs/hotkey_bind.hpp"
 
 #include "gettext.hpp"
+#include "gui/auxiliary/find_widget.hpp"
 #include "gui/widgets/label.hpp"
 #include "gui/widgets/retval.hpp"
 #include "gui/widgets/settings.hpp"
