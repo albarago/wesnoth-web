@@ -31,6 +31,8 @@
 #include "gui/widgets/window.hpp"
 #include "video.hpp"
 #include <emscripten.h>
+#include <cstdlib>
+#include <memory>
 #endif
 
 #include <functional>
@@ -72,8 +74,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_touch_edit_begin(double x, double y)
 	return 1;
 }
 
-extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_edit_end(const char* value)
+extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_edit_end(char* value)
 {
+	// stringToNewUTF8 uses the Wasm allocator. Release on every exit without
+	// requiring the Emscripten libc free symbol to be exported to page scripts.
+	const std::unique_ptr<char, decltype(&std::free)> allocated(value, &std::free);
 	auto* field = web_editing;
 	web_editing = nullptr;
 	if(!value || !field || open_window_stack.empty() || field->get_window() != open_window_stack.back()

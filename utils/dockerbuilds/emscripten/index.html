@@ -720,7 +720,6 @@
           const value = commit && input.value !== initial ? stringToNewUTF8(input.value) : 0;
           try { Module._wesnoth_touch_edit_end(value); }
           finally {
-            if (value) _free(value);
             dialog.close();
             dialog.remove();
             window.wesnothCancelTouchEditor = null;
