@@ -618,6 +618,66 @@
         }, 5000);
       }
 
+      async function wesnothCopyReport(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return;
+        } catch (_) {
+          // A secure context or fresh user gesture can be required by the browser.
+        }
+
+        document.getElementById("report-copy-dialog")?.close();
+        const dialog = document.createElement("dialog");
+        dialog.id = "report-copy-dialog";
+        dialog.setAttribute("aria-labelledby", "report-copy-label");
+        dialog.style.cssText = "box-sizing:border-box;width:min(38rem,94vw);max-height:90dvh;padding:1rem";
+        const label = document.createElement("label");
+        label.id = "report-copy-label";
+        label.htmlFor = "report-copy-text";
+        label.textContent = "Copy game report";
+        const field = document.createElement("textarea");
+        field.id = label.htmlFor;
+        field.readOnly = true;
+        field.value = text;
+        field.style.cssText = "box-sizing:border-box;display:block;width:100%;height:min(45dvh,18rem);margin:.6rem 0;font:16px monospace";
+        const copy = document.createElement("button");
+        copy.textContent = "Copy";
+        const close = document.createElement("button");
+        close.textContent = "Close";
+        close.style.marginLeft = ".6rem";
+        const hint = document.createElement("p");
+        hint.setAttribute("role", "status");
+        hint.textContent = "You can also select the text and use your device’s Copy command.";
+
+        function selectReport() {
+          field.focus();
+          field.select();
+          field.setSelectionRange(0, text.length);
+        }
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            dialog.close();
+          } catch (_) {
+            selectReport();
+            hint.textContent = "Report selected. Use your device’s Copy command.";
+          }
+        };
+        close.onclick = () => dialog.close();
+        dialog.onclose = () => {
+          dialog.remove();
+          document.getElementById("canvas").focus();
+        };
+        // Native shortcuts and touch selection in this dialog belong to the browser.
+        for (const event of ["keydown", "keyup", "keypress", "pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click"]) {
+          dialog.addEventListener(event, ev => ev.stopPropagation());
+        }
+        dialog.append(label, field, copy, close, hint);
+        (document.fullscreenElement || document.body).append(dialog);
+        dialog.showModal();
+        selectReport();
+      }
+
       function wesnothImportSaves() {
         var input = document.createElement("input");
         input.type = "file";
