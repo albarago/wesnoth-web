@@ -54,7 +54,7 @@ EM_JS(void, wesnoth_web_viewport_init, (), {
 	if (Module.wesnothViewport) return;
 	var vp = Module.wesnothViewport = { dirty: true, pending: false };
 	var mark = function() { vp.dirty = true; };
-	var settle = function() { vp.pending = false; vp.dirty = true; };
+	var settle = function() { vp.pending = false; vp.dirty = true; vp.fullscreenChanged = true; };
 	window.addEventListener("resize", mark);
 	window.addEventListener("orientationchange", mark);
 	if (window.visualViewport) window.visualViewport.addEventListener("resize", mark);
@@ -69,6 +69,14 @@ EM_JS(int, wesnoth_web_viewport_take_dirty, (), {
 	var vp = Module.wesnothViewport;
 	if (!vp || !vp.dirty) return 0;
 	vp.dirty = false;
+	return 1;
+});
+
+// The browser can reject fullscreen or exit via Esc without resizing the SDL surface.
+EM_JS(int, wesnoth_web_take_fullscreen_change, (), {
+	var vp = Module.wesnothViewport;
+	if (!vp || !vp.fullscreenChanged) return 0;
+	vp.fullscreenChanged = false;
 	return 1;
 });
 
@@ -98,7 +106,7 @@ EM_JS(int, wesnoth_web_fullscreen_pending, (), {
 
 EM_JS(void, wesnoth_web_request_fullscreen, (int on), {
 	var vp = Module.wesnothViewport;
-	var fail = function() { if (vp) { vp.pending = false; vp.dirty = true; } };
+	var fail = function() { if (vp) { vp.pending = false; vp.dirty = true; vp.fullscreenChanged = true; } };
 	var d = document;
 	var el = d.documentElement;
 	var active = !!(d.fullscreenElement || d.webkitFullscreenElement);
@@ -1184,6 +1192,15 @@ void sync_browser_viewport()
 		}
 	}
 	apply_browser_resolution();
+	if(wesnoth_web_take_fullscreen_change()) {
+		SDL_Event update{};
+		update.window.type = SDL_WINDOWEVENT;
+		update.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+		const point size(window->get_size());
+		update.window.data1 = size.x;
+		update.window.data2 = size.y;
+		SDL_PushEvent(&update);
+	}
 }
 #endif
 

@@ -134,6 +134,9 @@ void preferences_dialog::set_resolution_list(menu_button& res_list)
 {
 	resolutions_ = video::get_available_resolutions(true);
 #ifdef __EMSCRIPTEN__
+	const bool browser_fullscreen = video::is_fullscreen();
+	find_widget<toggle_button>(this, "fullscreen", false).set_value(browser_fullscreen);
+	res_list.set_active(!browser_fullscreen);
 	const point browser_fit = video::browser_fit_resolution();
 #endif
 
@@ -1121,7 +1124,9 @@ void preferences_dialog::fullscreen_toggle_callback()
 	menu_button& res_list = find_widget<menu_button>(this, "resolution_set", false);
 
 	set_resolution_list(res_list);
+#ifndef __EMSCRIPTEN__
 	res_list.set_active(!ison);
+#endif
 }
 
 void preferences_dialog::handle_res_select()
