@@ -238,9 +238,13 @@ hotkey_ptr load_from_config(const config& cfg)
 		keyboard->set_keycode(keycode);
 	}
 
-	if(base == hotkey_ptr()) {
+#ifdef __EMSCRIPTEN__
+	// Earlier web builds saved custom bindings with neither a key nor a mouse.
+	// Keep the null command on these so they are skipped on load and next save.
+	if(key_cfg.empty() && mouse_cfg.empty()) {
 		return base;
 	}
+#endif
 
 	unsigned int mods = 0;
 
