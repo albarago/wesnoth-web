@@ -129,12 +129,13 @@ std::vector<point> get_available_resolutions(bool include_current = false);
 
 #ifdef __EMSCRIPTEN__
 /**
- * Browser only: the automatic ("fit") resolution for the current viewport.
+ * Browser only: the automatic ("fit") presentation size for the current
+ * viewport, i.e. the maximum Preferences mode.
  *
- * Desktop browsers use the whole viewport. Touch phones use the largest
- * 16:9 size that fits, never below 960x540. Either way the result is at
- * least the engine minimum; the shell scales the canvas down if the
- * viewport is smaller than that.
+ * Desktop browsers use the whole viewport; touch phones use the largest
+ * 16:9 size inside it. This is the size shown on the page. The engine lays
+ * out on a logical surface of at least 1280x720 scaled into it, because
+ * stock GUI2 dialogs cannot be sized below that (e.g. 860x560, 800x616).
  */
 point browser_fit_resolution();
 

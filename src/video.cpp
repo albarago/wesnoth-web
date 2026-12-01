@@ -42,6 +42,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <algorithm>
+#include <cmath>
 #include <emscripten.h>
 
 // Browser viewport and fullscreen helpers. The engine owns the canvas
@@ -112,6 +113,20 @@ EM_JS(void, wesnoth_web_request_fullscreen, (int on), {
 		fail();
 	}
 });
+
+// Publish the CSS presentation size of the canvas. The shell's
+// presentCanvas() applies it (centered, fit into the viewport); without
+// the shell, set it directly. SDL maps pointer input from this CSS size to
+// the logical backing store (window->w / css width), exactly once.
+EM_JS(void, wesnoth_web_present, (int w, int h), {
+	Module.wesnothPresentSize = [w, h];
+	if (typeof Module.wesnothPresentCanvas === "function") {
+		Module.wesnothPresentCanvas();
+	} else if (Module.canvas) {
+		Module.canvas.style.width = w + "px";
+		Module.canvas.style.height = h + "px";
+	}
+});
 #endif
 
 static lg::log_domain log_display("display");
@@ -142,52 +157,56 @@ rect input_area_ = {};
 #ifdef __EMSCRIPTEN__
 bool emscripten_direct_render_fallback_ = false;
 
-/** Smallest automatic phone resolution: 16:9 and covering 800x540. */
-const point web_phone_min_ = {960, 540};
+/*
+ * Browser sizing policy.
+ *
+ * Two sizes are kept apart:
+ *  - presentation: the CSS size of the canvas on the page, i.e. the mode the
+ *    user sees and picks in Preferences (Fit = the viewport; a phone's Fit is
+ *    the largest 16:9 inside it; a manual mode such as 800x540 is shown at
+ *    exactly that size, centered on black).
+ *  - logical: the SDL window / canvas backing store the engine lays out and
+ *    renders at. Stock GUI2 dialogs have fixed minima above the nominal
+ *    800x540 engine minimum (the title screen wants 860x560, Preferences
+ *    800x616), and a dialog that cannot be sized raises a WML exception that
+ *    ends the game. So the logical surface is the presentation scaled up
+ *    uniformly until it covers 1280x720 (the stock default size); larger
+ *    presentations use their own dimensions.
+ */
 
 /** Browser-only preference keys; native xresolution/yresolution are untouched. */
 const std::string web_pref_fit = "browser_resolution_fit";
 const std::string web_pref_x = "browser_xresolution";
 const std::string web_pref_y = "browser_yresolution";
 
-point web_min_resolution()
+/** Presentation size currently applied (what the user sees). */
+point web_presentation_ = {0, 0};
+
+point web_min_presentation()
 {
 	return {preferences::min_window_width, preferences::min_window_height};
 }
 
-point web_fit_for(const point& viewport, bool phone)
+point web_layout_floor()
 {
-	const point min_res = web_min_resolution();
-	const point v{std::max(1, viewport.x), std::max(1, viewport.y)};
-
-	if(phone) {
-		// Largest 16:9 that fits, in either orientation; the shell letterboxes it.
-		int w = std::min(v.x, (v.y * 16) / 9);
-		w -= w % 16;
-		const int h = (w * 9) / 16;
-		if(w < web_phone_min_.x || h < web_phone_min_.y) {
-			return web_phone_min_;
-		}
-		return {w, h};
-	}
-
-	// Desktop: the whole viewport, no imposed aspect ratio. If the viewport
-	// is below the engine minimum, grow the logical size so that, once the
-	// shell scales it down uniformly, it exactly fills the viewport.
-	const double s = std::min({1.0,
-		static_cast<double>(v.x) / min_res.x,
-		static_cast<double>(v.y) / min_res.y});
-	return {
-		std::max(min_res.x, static_cast<int>(v.x / s)),
-		std::max(min_res.y, static_cast<int>(v.y / s))
-	};
+	return {preferences::def_window_width, preferences::def_window_height};
 }
 
-point web_fit_resolution()
+point web_viewport()
 {
-	return web_fit_for(
-		{wesnoth_web_viewport_width(), wesnoth_web_viewport_height()},
-		wesnoth_web_is_phone() != 0);
+	return {std::max(1, wesnoth_web_viewport_width()), std::max(1, wesnoth_web_viewport_height())};
+}
+
+/** Fit presentation: whole viewport on desktop, largest 16:9 on phones. */
+point web_fit_presentation()
+{
+	const point v = web_viewport();
+	if(wesnoth_web_is_phone()) {
+		int w = std::min(v.x, (v.y * 16) / 9);
+		w = std::max(16, w - w % 16);
+		return {w, (w * 9) / 16};
+	}
+	return v;
 }
 
 bool web_fit_mode()
@@ -195,21 +214,64 @@ bool web_fit_mode()
 	return preferences::get(web_pref_fit, true);
 }
 
-/** Resolution the browser policy wants right now. */
-point web_target_resolution()
+/** Presentation the policy wants now. A saved manual mode is never rewritten. */
+point web_target_presentation()
 {
-	const point fit = web_fit_resolution();
+	const point fit = web_fit_presentation();
 	if(wesnoth_web_is_fullscreen() || web_fit_mode()) {
 		return fit;
 	}
-	const point min_res = web_min_resolution();
 	const int mx = preferences::get_as_attribute(web_pref_x).to_int();
 	const int my = preferences::get_as_attribute(web_pref_y).to_int();
 	if(mx <= 0 || my <= 0) {
 		return fit;
 	}
-	// Clamp for display only; the saved manual choice is never rewritten here.
-	return {std::clamp(mx, min_res.x, fit.x), std::clamp(my, min_res.y, fit.y)};
+	// If the viewport has shrunk below the manual mode, show it scaled down
+	// uniformly (same aspect, so the logical surface does not change).
+	const point v = web_viewport();
+	const double s = std::min({1.0,
+		static_cast<double>(v.x) / mx, static_cast<double>(v.y) / my});
+	return {std::max(1, static_cast<int>(mx * s)), std::max(1, static_cast<int>(my * s))};
+}
+
+/**
+ * Logical surface for a mode: the mode itself if it covers the layout
+ * floor, otherwise the mode scaled up uniformly until it does.
+ */
+point web_logical_for(const point& mode)
+{
+	const point p{std::max(1, mode.x), std::max(1, mode.y)};
+	const point floor = web_layout_floor();
+	const double k = std::max({1.0,
+		static_cast<double>(floor.x) / p.x, static_cast<double>(floor.y) / p.y});
+	return {
+		// The small epsilon keeps exact multiples (688 * 1280/688) from
+		// rounding up a pixel.
+		std::max(floor.x, static_cast<int>(std::ceil(p.x * k - 1e-6))),
+		std::max(floor.y, static_cast<int>(std::ceil(p.y * k - 1e-6)))
+	};
+}
+
+struct web_layout
+{
+	point presentation;
+	point logical;
+};
+
+web_layout web_target_layout()
+{
+	const point presentation = web_target_presentation();
+	// Lay out at the unscaled manual mode, so shrinking the page below it
+	// only rescales the presentation and never relayouts or clears.
+	point mode = presentation;
+	if(!wesnoth_web_is_fullscreen() && !web_fit_mode()) {
+		const int mx = preferences::get_as_attribute(web_pref_x).to_int();
+		const int my = preferences::get_as_attribute(web_pref_y).to_int();
+		if(mx > 0 && my > 0) {
+			mode = {mx, my};
+		}
+	}
+	return {presentation, web_logical_for(mode)};
 }
 #endif
 
@@ -552,9 +614,9 @@ void init_window(bool hidden)
 	// compete with this policy. Browser fullscreen is also handled here,
 	// not through SDL's canvas fullscreen strategy (which rescales the canvas).
 	wesnoth_web_viewport_init();
-	const point res = web_target_resolution();
-	const int w = res.x;
-	const int h = res.y;
+	const web_layout layout = web_target_layout();
+	const int w = layout.logical.x;
+	const int h = layout.logical.y;
 	window_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	// A browser page cannot start in fullscreen without a user gesture.
 	preferences::_set_fullscreen(false);
@@ -610,6 +672,14 @@ void init_window(bool hidden)
 	refresh_rate_ = currentDisplayMode.refresh_rate != 0 ? currentDisplayMode.refresh_rate : 60;
 
 	update_framebuffer();
+
+#ifdef __EMSCRIPTEN__
+	// Present only after SDL has created the window, so its creation-time
+	// CSS probe is unaffected by our presentation size.
+	web_presentation_ = layout.presentation;
+	wesnoth_web_present(web_presentation_.x, web_presentation_.y);
+	LOG_DP << "browser presentation " << web_presentation_ << ", logical " << layout.logical;
+#endif
 }
 
 bool has_window()
@@ -967,17 +1037,18 @@ std::vector<point> get_available_resolutions(const bool include_current)
 #ifdef __EMSCRIPTEN__
 	{
 		// Browser display modes are just the screen size, which can exceed
-		// the page viewport. Offer common sizes between the engine minimum
-		// and the automatic Fit size, with the Fit size as the maximum item.
+		// the page viewport. Offer presentation sizes from the engine
+		// minimum (800x540) up to the automatic Fit size, which is the
+		// maximum item. These are what the user sees; the logical surface
+		// behind a small mode is larger (see web_logical_for).
 		static const point ladder[] = {
-			{800, 600}, {960, 540}, {1024, 576}, {1024, 768}, {1152, 648},
+			{800, 540}, {800, 600}, {960, 540}, {1024, 576}, {1024, 768}, {1152, 648},
 			{1280, 720}, {1280, 800}, {1280, 1024}, {1366, 768}, {1440, 900},
 			{1600, 900}, {1680, 1050}, {1920, 1080}, {1920, 1200},
 			{2560, 1440}, {2560, 1600}, {3840, 2160},
 		};
-		const point min_res = web_min_resolution();
-		const point fit = web_fit_resolution();
-		result.push_back(min_res);
+		const point min_res = web_min_presentation();
+		const point fit = web_fit_presentation();
 		for(const point& p : ladder) {
 			if(p.x >= min_res.x && p.y >= min_res.y && p.x <= fit.x && p.y <= fit.y) {
 				result.push_back(p);
@@ -1042,6 +1113,12 @@ point current_resolution()
 	if (testing_) {
 		return test_resolution_;
 	}
+#ifdef __EMSCRIPTEN__
+	// The mode the user sees, not the (possibly larger) logical surface.
+	if(web_presentation_.x > 0 && web_presentation_.y > 0) {
+		return web_presentation_;
+	}
+#endif
 	return point(window->get_size()); // Convert from plain SDL_Point
 }
 
@@ -1060,27 +1137,33 @@ bool is_fullscreen()
 #ifdef __EMSCRIPTEN__
 point browser_fit_resolution()
 {
-	return web_fit_resolution();
+	return web_fit_presentation();
 }
 
 /**
- * Apply the browser resolution policy. Resizes the backing store only when
- * the target differs (a resize clears the WebGL frame), then makes sure the
- * framebuffer matches and everything is redrawn.
+ * Apply the browser resolution policy. Resizes the logical backing store
+ * only when it differs (a resize clears the WebGL frame and relayouts
+ * GUI2), updates the CSS presentation, and redraws everything.
  */
 static bool apply_browser_resolution()
 {
 	if(!window || headless_ || testing_) {
 		return false;
 	}
-	const point target = web_target_resolution();
+	const web_layout layout = web_target_layout();
 	bool changed = false;
-	if(point(window->get_size()) != target) {
-		LOG_DP << "browser resolution " << point(window->get_size()) << " -> " << target;
+	if(point(window->get_size()) != layout.logical) {
+		LOG_DP << "browser logical " << point(window->get_size()) << " -> " << layout.logical;
 		// Queues SDL_WINDOWEVENT_SIZE_CHANGED, which relayouts GUI2 windows.
-		window->set_size(target.x, target.y);
+		window->set_size(layout.logical.x, layout.logical.y);
 		changed = true;
 	}
+	if(layout.presentation != web_presentation_) {
+		LOG_DP << "browser presentation " << web_presentation_ << " -> " << layout.presentation;
+		web_presentation_ = layout.presentation;
+		changed = true;
+	}
+	wesnoth_web_present(web_presentation_.x, web_presentation_.y);
 	update_framebuffer();
 	// SDL's web backend never sends EXPOSED, so redraw explicitly.
 	draw_manager::invalidate_all();
@@ -1149,11 +1232,11 @@ bool set_resolution(const point& resolution)
 		// else is a manual mode that persists independently of later
 		// viewport clamping.
 		const bool was_fit = web_fit_mode();
-		const point fit = web_fit_resolution();
+		const point fit = web_fit_presentation();
 		const bool fit_mode = resolution == fit;
 		preferences::set(web_pref_fit, fit_mode);
 		if(!fit_mode) {
-			const point min_res = web_min_resolution();
+			const point min_res = web_min_presentation();
 			preferences::set(web_pref_x, std::max(resolution.x, min_res.x));
 			preferences::set(web_pref_y, std::max(resolution.y, min_res.y));
 		}

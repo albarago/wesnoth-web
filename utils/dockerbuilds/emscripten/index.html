@@ -138,21 +138,31 @@
         const canvas = document.getElementById("canvas");
 
         // ── Canvas presentation (letterbox + fit-down) ───────────────
-        // Never touches canvas.width/height; only the displayed CSS size.
-        // At 1:1 no inline size is set, so CSS size == backing store.
+        // Never touches canvas.width/height (the engine's logical surface);
+        // only the displayed CSS size. The engine publishes the size the
+        // user should see in Module.wesnothPresentSize (e.g. 800x540 for a
+        // manual mode backed by a 1280x864 surface). Until then, or while a
+        // resize is not yet processed by the engine, the backing store /
+        // requested size is fitted into the viewport, keeping its aspect.
         function presentCanvas() {
-          const bw = canvas.width;
-          const bh = canvas.height;
+          const req = window.Module && window.Module.wesnothPresentSize;
+          const bw = req ? req[0] : canvas.width;
+          const bh = req ? req[1] : canvas.height;
           const vw = Math.max(1, Math.floor(window.innerWidth));
           const vh = Math.max(1, Math.floor(window.innerHeight));
-          const scale = bw > 2 && bh > 2 ? Math.min(1, vw / bw, vh / bh) : 1;
-          if (scale >= 1) {
+          if (!(bw > 2 && bh > 2)) {
             canvas.style.removeProperty("width");
             canvas.style.removeProperty("height");
-          } else {
-            canvas.style.width = Math.max(1, Math.floor(bw * scale)) + "px";
-            canvas.style.height = Math.max(1, Math.floor(bh * scale)) + "px";
+            return;
           }
+          const scale = Math.min(1, vw / bw, vh / bh);
+          if (!req && scale >= 1) {
+            canvas.style.removeProperty("width");
+            canvas.style.removeProperty("height");
+            return;
+          }
+          canvas.style.width = Math.max(1, Math.floor(bw * scale)) + "px";
+          canvas.style.height = Math.max(1, Math.floor(bh * scale)) + "px";
         }
         let presentQueued = false;
         function queuePresent() {
@@ -371,6 +381,8 @@
           },
           onAbort: (what) => showError(String(what)),
           onExit: (code) => log(`onExit: ${code}`),
+          // Called by the engine after it publishes wesnothPresentSize.
+          wesnothPresentCanvas: presentCanvas,
         };
 
         // Resume AudioContext on user gestures (browser autoplay policy).
