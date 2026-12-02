@@ -48,6 +48,8 @@ public:
 
 	/***** ***** ***** setters / getters for members ***** ****** *****/
 
+	void show_approach(bool show) { show_approach_ = show; }
+
 	int get_selected_weapon() const
 	{
 		return selected_weapon_;
@@ -76,6 +78,7 @@ private:
 
 	/** The best weapon, aka the one high-lighted. */
 	int best_weapon_;
+	bool show_approach_ = false;
 };
 
 } // namespace dialogs

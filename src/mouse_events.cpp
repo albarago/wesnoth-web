@@ -910,7 +910,7 @@ void mouse_handler::move_action(bool browse, const map_location& tap_attack_from
 				int choice = -1;
 				{
 					wb::future_map_if_active planned_unit_map; // start planned unit map scope
-					choice = show_attack_dialog(attack_from, clicked_u->get_location());
+					choice = show_attack_dialog(attack_from, clicked_u->get_location(), tap_attack_from.valid());
 				} // end planned unit map scope
 
 				if(choice >= 0) {
@@ -942,7 +942,7 @@ void mouse_handler::move_action(bool browse, const map_location& tap_attack_from
 					// block where we temporary move the unit
 					{
 						temporary_unit_mover temp_mover(pc_.get_units(), src, attack_from, itor->move_left, true);
-						choice = show_attack_dialog(attack_from, clicked_u->get_location());
+						choice = show_attack_dialog(attack_from, clicked_u->get_location(), tap_attack_from.valid());
 					}
 
 					if(choice < 0) {
@@ -1394,7 +1394,8 @@ int mouse_handler::fill_weapon_choices(
 	return best;
 }
 
-int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc)
+int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc,
+		bool show_approach)
 {
 	game_board& board = pc_.gamestate().board_;
 
@@ -1416,6 +1417,7 @@ int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const ma
 	}
 
 	gui2::dialogs::unit_attack dlg(attacker, defender, std::move(bc_vector), best);
+	dlg.show_approach(show_approach);
 
 	if(dlg.show()) {
 		return dlg.get_selected_weapon();

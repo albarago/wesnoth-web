@@ -62,6 +62,13 @@ void unit_attack::damage_calc_callback()
 
 void unit_attack::pre_show(window& window)
 {
+	if(show_approach_) {
+		const auto& hex = attacker_itor_->get_location();
+		find_widget<label>(&window, "attack_title", false).set_label(VGETTEXT(
+			"Attack Enemy from hex $x,$y",
+			{{"x", std::to_string(hex.wml_x())}, {"y", std::to_string(hex.wml_y())}}));
+	}
+
 	connect_signal_mouse_left_click(
 			find_widget<button>(&window, "damage_calculation", false),
 			std::bind(&unit_attack::damage_calc_callback, this));
