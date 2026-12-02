@@ -1,6 +1,8 @@
 """Build one independently downloadable set of GNU message catalogs per game locale."""
 import base64
+import gettext
 import gzip
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -37,6 +39,9 @@ for definition in sorted((source / 'data/languages').glob('*.cfg')):
                     translated.append(str(part))
                 merged = subprocess.check_output(['msgcat', '--use-first', '--to-code=UTF-8', *translated])
                 mo = subprocess.run(['msgfmt', '-o', '-', '-'], input=merged, stdout=subprocess.PIPE, check=True).stdout
+        if not mo:  # msgfmt emits no bytes for some entirely untranslated domains.
+            continue
+        gettext.GNUTranslations(io.BytesIO(mo))  # Validate the header and plural expression.
         catalogs[f'{locale}/LC_MESSAGES/{domain.name}.mo'] = base64.b64encode(mo).decode('ascii')
     if not catalogs:
         raise ValueError(f'No catalogs for {locale}')
