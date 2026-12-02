@@ -27,6 +27,10 @@
         overscroll-behavior: none;
       }
 
+      #game-frame { position: relative; flex: none; }
+      #mp-registration { position: absolute; touch-action: manipulation; }
+      #mp-registration:focus-visible { outline: 2px solid #fff0aa; outline-offset: -2px; }
+
       #canvas {
         display: block;
         flex: none;
@@ -277,13 +281,16 @@
       })();
     </script>
 
-    <canvas
-      id="canvas"
-      width="1280"
-      height="720"
-      tabindex="0"
-      aria-label="Wesnoth game canvas"
-    ></canvas>
+    <div id="game-frame">
+      <canvas
+        id="canvas"
+        width="1280"
+        height="720"
+        tabindex="0"
+        aria-label="Wesnoth game canvas"
+      ></canvas>
+      <a id="mp-registration" target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
 
     <script>
       (() => {
@@ -309,6 +316,19 @@
         };
 
         const canvas = document.getElementById("canvas");
+        const registration = document.getElementById("mp-registration");
+        canvas.addEventListener("keydown", event => {
+          if (event.key === "Tab" && !registration.hidden) {
+            event.preventDefault();
+            event.stopPropagation();
+            registration.focus();
+          }
+        });
+        for (const type of ["keydown", "keyup", "keypress"]) {
+          registration.addEventListener(type, event => {
+            if (event.key === "Enter" || event.key === "Tab") event.stopPropagation();
+          });
+        }
 
         // ── Canvas presentation (letterbox + fit-down) ───────────────
         // Never touches canvas.width/height (the engine's logical surface);

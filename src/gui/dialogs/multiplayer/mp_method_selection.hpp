@@ -40,6 +40,10 @@ public:
 	{
 	}
 
+#ifdef __EMSCRIPTEN__
+	~mp_method_selection() override;
+#endif
+
 	const std::string& user_name() const
 	{
 		return user_name_;
@@ -51,6 +55,12 @@ public:
 	}
 
 private:
+#ifdef __EMSCRIPTEN__
+	void layout() override;
+	void hide_registration_link();
+	bool registration_link_visible_ = false;
+#endif
+
 	/** The name to use on the MP server. */
 	std::string user_name_;
 
