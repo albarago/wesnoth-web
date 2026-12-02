@@ -1301,17 +1301,16 @@
             touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY};
             return;
           }
-          const start = touch;
+          const canStartPinch = !suppressTap;
           touch = null;
           pinch = null;
           suppressTap = true;
           if (!window.Module) return;
           Module.wesnothCanceledMapTouch = true;
           Module.wesnothMapPinch = null;
-          if (!event.isTrusted || !start || event.touches.length !== 2 ||
+          if (!event.isTrusted || !canStartPinch || event.touches.length !== 2 ||
               event.targetTouches.length !== 2 || !Module._wesnoth_map_pinch_start) return;
           const [first, second] = Array.from(event.targetTouches);
-          if (first.identifier !== start.id && second.identifier !== start.id) return;
           const box = game.getBoundingClientRect();
           const span = distance(first, second);
           if (!box.width || !box.height || span < 1) return;
