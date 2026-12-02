@@ -283,7 +283,9 @@
         // Each caller waits for a snapshot taken after its own writes. Never overlap
         // IDBFS reconciliations of the same mount (saves, preferences and add-ons).
         let lastWrite = Promise.resolve();
+        let userDataReady = false;
         function persistUserData() {
+          if (!userDataReady) return Promise.reject(new Error("Saved data has not been loaded."));
           const write = lastWrite.then(() => new Promise((resolve, reject) => {
             FS.syncfs(false, err => err ? reject(err) : resolve());
           }));
@@ -310,6 +312,20 @@
           preRun: [
             () => {
               log("preRun: mounting IDBFS at /userdata");
+              // Legacy clients open version 21 and keep their DB connection until tab
+              // teardown. Upgrading in place waits for them and preserves FILE_DATA.
+              IDBFS.DB_VERSION = Math.max(22, IDBFS.DB_VERSION);
+              const factory = IDBFS.indexedDB();
+              IDBFS.indexedDB = () => ({
+                open(name, version) {
+                  const request = factory.open(name, version);
+                  request.onblocked = () => {
+                    messageEl.textContent = "An older Wesnoth tab is open";
+                    phaseEl.textContent = "Close it to load your saved data here.";
+                  };
+                  return request;
+                },
+              });
               try {
                 FS.mkdir("/userdata");
               } catch (e) {}
@@ -317,7 +333,13 @@
 
               Module.addRunDependency("idbfs-populate");
               FS.syncfs(true, async function (err) {
-                if (err) console.error("[IDBFS] populate error:", err);
+                if (err) {
+                  console.error("[IDBFS] populate error:", err);
+                  showError("Your saved data could not be loaded. Check site storage access and reload.");
+                  return;
+                }
+                userDataReady = true;
+                messageEl.textContent = "Loading game data...";
                 if (window.wesnothPrepareAcceptance) {
                   try {
                     await window.wesnothPrepareAcceptance({FS, arguments: Module.arguments});
@@ -428,7 +450,7 @@
         // Best-effort persist on page close — the explicit sync-after-save
         // in C++ covers the critical path; this is a safety net.
         window.addEventListener("beforeunload", function () {
-          if (typeof FS !== "undefined" && FS.syncfs) {
+          if (userDataReady) {
             persistUserData().catch(err => console.error("[IDBFS] beforeunload sync error:", err));
           }
         });
@@ -446,11 +468,62 @@
           showError("This browser needs WebAssembly JS Promise Integration (JSPI) to play.");
           return;
         }
-        loadScript("wesnoth.data.js")
-          .then(() => loadScript("wesnoth.js"))
-          .catch((error) => {
-            showError(error.message);
+        const checkPage = () => fetch(location.href, {method: "HEAD", cache: "no-store", mode: "same-origin"});
+        async function admitSession() {
+          const response = await checkPage();
+          if (response.status === 503) {
+            location.reload();
+            return new Promise(() => {});
+          }
+          if (!response.ok) throw new Error("The server could not be reached. Reload to try again.");
+          const link = response.headers.get("Link") || "";
+          if (!/(?:^|,)\s*<\/maintenance\/session>\s*;\s*rel="wesnoth-session"(?:\s*,|\s*$)/i.test(link)) return;
+          phaseEl.textContent = "Connecting to the game server...";
+          await new Promise(resolve => {
+            let admitted = false;
+            function connect() {
+              const channel = new EventSource("/maintenance/session");
+              channel.addEventListener("ready", () => {
+                admitted = true;
+                resolve();
+              });
+              channel.onerror = async () => {
+                if (!admitted) {
+                  phaseEl.textContent = "Waiting for the game server to reconnect...";
+                  try {
+                    if ((await checkPage()).status === 503) {
+                      channel.close();
+                      location.reload();
+                      return;
+                    }
+                  } catch (_) { /* EventSource reconnects when the server returns. */ }
+                }
+                // Browsers stop their automatic retries after some HTTP errors.
+                if (channel.readyState === EventSource.CLOSED) setTimeout(connect, 3000);
+              };
+            }
+            connect();
           });
+        }
+
+        async function startGame() {
+          if (!navigator.locks?.request) {
+            throw new Error("This browser needs Web Locks to protect your saved games. Open the game in a supported browser over HTTPS.");
+          }
+          await admitSession();
+          messageEl.textContent = "Waiting to open your saved games";
+          phaseEl.textContent = "If Wesnoth is open in another tab, close it to continue here.";
+          await navigator.locks.request("wesnoth-userdata", async () => {
+            messageEl.textContent = "Loading game data...";
+            phaseEl.textContent = "Initializing...";
+            await loadScript("wesnoth.data.js");
+            await loadScript("wesnoth.js");
+            // The live engine retains a whole in-memory snapshot. Keep the lock
+            // even while hidden. The browser releases it when this document dies.
+            await new Promise(() => {});
+          });
+        }
+        startGame().catch(error => showError(formatReason(error)));
       })();
 
       // ── Store-only ZIP builder/reader ──────────────────────────────────
