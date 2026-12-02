@@ -1289,16 +1289,65 @@
       {
         const game = document.getElementById("canvas");
         let touch = null;
+        let pinch = null;
+        let suppressTap = false;
+        const capture = {capture:true, passive:false};
+        const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
         game.addEventListener("touchstart", event => {
           const finger = event.touches[0];
-          if (event.touches.length > 1 && window.Module) Module.wesnothCanceledMapTouch = true;
-          touch = event.touches.length === 1 ? {id: finger.identifier, x: finger.clientX, y: finger.clientY} : null;
-        }, {capture:true, passive:true});
-        game.addEventListener("touchcancel", () => {
+          if (event.touches.length === 1 && !suppressTap) {
+            if (window.Module) Module.wesnothCanceledMapTouch = false;
+            touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY};
+            return;
+          }
+          const start = touch;
           touch = null;
-          if (window.Module) Module.wesnothCanceledMapTouch = true;
+          pinch = null;
+          suppressTap = true;
+          if (!window.Module) return;
+          Module.wesnothCanceledMapTouch = true;
+          Module.wesnothMapPinch = null;
+          if (!event.isTrusted || !start || event.touches.length !== 2 ||
+              event.targetTouches.length !== 2 || !Module._wesnoth_map_pinch_start) return;
+          const [first, second] = Array.from(event.targetTouches);
+          if (first.identifier !== start.id && second.identifier !== start.id) return;
+          const box = game.getBoundingClientRect();
+          const span = distance(first, second);
+          if (!box.width || !box.height || span < 1) return;
+          const zoom = Module._wesnoth_map_pinch_start(
+            (first.clientX - box.left) / box.width, (first.clientY - box.top) / box.height,
+            (second.clientX - box.left) / box.width, (second.clientY - box.top) / box.height);
+          if (zoom) pinch = {span, zoom};
+        }, {capture:true, passive:true});
+
+        game.addEventListener("touchmove", event => {
+          if (!pinch || event.targetTouches.length !== 2 || event.touches.length !== 2) return;
+          const [first, second] = Array.from(event.targetTouches);
+          const box = game.getBoundingClientRect();
+          if (!box.width || !box.height) return;
+          const x = ((first.clientX + second.clientX) / 2 - box.left) / box.width;
+          const y = ((first.clientY + second.clientY) / 2 - box.top) / box.height;
+          Module.wesnothMapPinch = [pinch.zoom * distance(first, second) / pinch.span, x, y];
+          if (event.cancelable) event.preventDefault();
+        }, capture);
+
+        game.addEventListener("touchcancel", event => {
+          touch = null;
+          pinch = null;
+          suppressTap = event.touches.length > 0;
+          if (window.Module) {
+            Module.wesnothCanceledMapTouch = true;
+            Module.wesnothMapPinch = null;
+          }
         }, {capture:true});
         game.addEventListener("touchend", event => {
+          if (suppressTap) {
+            pinch = null;
+            suppressTap = event.touches.length > 0;
+            if (event.cancelable) event.preventDefault();
+            return;
+          }
           const start = touch;
           touch = null;
           const finger = event.changedTouches[0];
@@ -1311,7 +1360,7 @@
             // Keep SDL's touchend to release the touch/mouse state; suppress the browser's synthetic click.
             event.preventDefault();
           }
-        }, {capture:true, passive:false});
+        }, capture);
       }
 
       function wesnothImportSaves() {

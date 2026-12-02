@@ -32,6 +32,67 @@
 #include "sdl/input.hpp" // get_mouse_state
 #include "video.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include <algorithm>
+#include <cmath>
+#include <emscripten.h>
+
+namespace {
+point map_touch_point(double x, double y)
+{
+	const point size = video::game_canvas_size();
+	return {static_cast<int>(x * size.x), static_cast<int>(y * size.y)};
+}
+
+bool can_pinch_map(const display& view)
+{
+	return !gui::in_dialog() && !gui2::is_in_dialog() && !view.view_locked();
+}
+
+EM_JS(int, take_map_pinch, (double* values), {
+	const pinch = Module.wesnothMapPinch;
+	if(!pinch) return 0;
+	Module.wesnothMapPinch = null;
+	HEAPF64.set(pinch, values / 8);
+	return 1;
+});
+
+void apply_map_pinch(display& view)
+{
+	double pinch[3];
+	if(!take_map_pinch(pinch) || !can_pinch_map(view)) {
+		return;
+	}
+	const point anchor = map_touch_point(pinch[1], pinch[2]);
+	const int old_zoom = view.hex_size();
+	const auto& levels = game_config::zoom_levels;
+	const double target = std::clamp(pinch[0], static_cast<double>(levels.front()),
+		static_cast<double>(levels.back()));
+	const map_location origin{0, 0};
+	const int old_x = view.get_location_x(origin);
+	const int old_y = view.get_location_y(origin);
+	if(view.set_zoom(static_cast<unsigned int>(std::lround(target)))) {
+		const double scale = static_cast<double>(view.hex_size()) / old_zoom;
+		const int x = std::lround(anchor.x + (old_x - anchor.x) * scale);
+		const int y = std::lround(anchor.y + (old_y - anchor.y) * scale);
+		view.scroll(view.get_location_x(origin) - x, view.get_location_y(origin) - y);
+	}
+}
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_map_pinch_start(double x1, double y1, double x2, double y2)
+{
+	const auto* view = display::get_singleton();
+	if(!view || !can_pinch_map(*view)) {
+		return 0;
+	}
+	const auto area = view->map_area();
+	const point first = map_touch_point(x1, y1);
+	const point second = map_touch_point(x2, y2);
+	return area.contains(first.x, first.y) && area.contains(second.x, second.y) ? view->hex_size() : 0;
+}
+#endif
+
 static lg::log_domain log_display("display");
 #define ERR_DP LOG_STREAM(err, log_display)
 
@@ -66,6 +127,12 @@ controller_base::~controller_base()
 
 void controller_base::long_touch_callback(int x, int y)
 {
+#ifdef __EMSCRIPTEN__
+	if(EM_ASM_INT({ return Module.wesnothCanceledMapTouch ? 1 : 0; })) {
+		long_touch_timer_ = 0;
+		return;
+	}
+#endif
 	if(long_touch_timer_ != 0 && !get_mouse_handler_base().dragging_started()) {
 		int x_now;
 		int y_now;
@@ -424,6 +491,9 @@ void controller_base::play_slice(bool is_delay_enabled)
 	}
 
 	events::pump();
+#ifdef __EMSCRIPTEN__
+	apply_map_pinch(get_display());
+#endif
 	events::raise_process_event();
 	events::draw();
 

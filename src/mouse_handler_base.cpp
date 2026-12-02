@@ -26,11 +26,9 @@
 #include <SDL2/SDL_timer.h>
 #include <emscripten.h>
 
-// SDL's browser backend reports touchcancel as a button release.
-EM_JS(int, wesnoth_take_canceled_map_touch, (), {
-	var canceled = Module.wesnothCanceledMapTouch;
-	Module.wesnothCanceledMapTouch = false;
-	return canceled ? 1 : 0;
+// The browser can cancel a touch before SDL drains the corresponding mouse events.
+EM_JS(int, wesnoth_map_touch_canceled, (), {
+	return Module.wesnothCanceledMapTouch ? 1 : 0;
 });
 #endif
 #include "sdl/input.hpp" // get_mouse_state
@@ -96,6 +94,14 @@ void mouse_handler_base::mouse_motion_event(const SDL_MouseMotionEvent& event, c
 
 void mouse_handler_base::touch_motion_event(const SDL_TouchFingerEvent& event, const bool browse)
 {
+#ifdef __EMSCRIPTEN__
+	if(wesnoth_map_touch_canceled()) {
+		cancel_dragging();
+		minimap_scrolling_ = false;
+		clear_drag_from_hex();
+		return;
+	}
+#endif
 	// This is wrong (needs to be scaled from -1..1 to screen size), but it's discarded in touch_motion anyway.
 	// Let's not waste CPU cycles.
 	touch_motion(event.x, event.y, browse);
@@ -198,7 +204,9 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 		if (event.state == SDL_PRESSED) {
 			cancel_dragging();
 #ifdef __EMSCRIPTEN__
-			wesnoth_take_canceled_map_touch();
+			if(wesnoth_map_touch_canceled()) {
+				return;
+			}
 			web_touch_started_ = SDL_GetTicks();
 #endif
 			init_dragging(dragging_touch_);
@@ -222,7 +230,7 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 		} else if (event.state == SDL_RELEASED) {
 			minimap_scrolling_ = false;
 #ifdef __EMSCRIPTEN__
-			if(wesnoth_take_canceled_map_touch()) {
+			if(wesnoth_map_touch_canceled()) {
 				cancel_dragging();
 			}
 			const bool tap = web_touch_can_tap_ && dragging_touch_ && !dragging_started_
