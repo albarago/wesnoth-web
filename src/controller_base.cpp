@@ -186,7 +186,7 @@ void controller_base::handle_event(const SDL_Event& event)
 		if(last_mouse_is_touch_ && long_touch_timer_ == 0) {
 			long_touch_timer_ = gui2::add_timer(
 #ifdef __EMSCRIPTEN__
-					mouse_handler_base::web_long_touch_ms,
+					events::mouse_handler_base::web_long_touch_ms,
 #else
 					long_touch_duration_ms,
 #endif
