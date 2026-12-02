@@ -251,7 +251,7 @@ if(ENABLE_GAME)
 	)
 
 	if(EMSCRIPTEN)
-		target_link_options(wesnoth PRIVATE "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,LZ4,addRunDependency,removeRunDependency,FS_createPath,FS_createDataFile")
+		target_link_options(wesnoth PRIVATE "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,LZ4,addRunDependency,removeRunDependency,FS_createPath,FS_createDataFile,callMain")
 	else()
 		list(APPEND BOOST_LIBS Boost::coroutine)
 	endif()

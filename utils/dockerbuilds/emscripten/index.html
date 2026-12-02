@@ -120,7 +120,7 @@
       }
       #loading-phase { overflow-wrap: anywhere; }
       #loading-amount { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
-      #loading-credits, #loading-credits-dialog button {
+      #loading-credits, #session-action, #loading-credits-dialog button {
         min-width: 95px;
         min-height: 40px;
         color: #f4dfae;
@@ -130,8 +130,11 @@
         background: linear-gradient(#18404a,#102e34);
         font: 17px Georgia, serif;
       }
-      #loading-credits:hover, #loading-credits-dialog button:hover { background: #254d54; }
-      #loading-credits:focus-visible, #loading-credits-dialog :focus-visible { outline: 2px solid #fff0aa; outline-offset: 3px; }
+      #loading-credits:hover, #session-action:hover, #loading-credits-dialog button:hover { background: #254d54; }
+      #loading-credits:focus-visible, #session-action:focus-visible, #loading-credits-dialog :focus-visible { outline: 2px solid #fff0aa; outline-offset: 3px; }
+      #loading-overlay.session-end #loading-panel { text-align: center; margin: auto 0; padding: clamp(12px, 3vh, 24px); }
+      #loading-overlay.session-end .loading-status { display: block; font-size: 16px; margin: 0; }
+      #session-action { padding: 0 20px; margin-top: 16px; }
       #loading-credits-dialog {
         padding: 0;
         width: min(540px, calc(100vw - 34px));
@@ -188,6 +191,7 @@
             <div id="loading-bar-fill"></div>
           </div>
           <div class="loading-status"><span id="loading-phase" role="status">Initializing…</span><span id="loading-amount"></span></div>
+          <button id="session-action" type="button" hidden>Reload game</button>
         </section>
         <button id="loading-credits" type="button" aria-haspopup="dialog" aria-controls="loading-credits-dialog">Credits</button>
       </div>
@@ -396,10 +400,11 @@
         let cachedData = false;
         let legacyTab = false;
         let failed = false;
+        let ending = false;
         const transfer = new AbortController();
 
         function phase(stage, heading, detail) {
-          if (failed || overlay.dataset.stage === "ready") return;
+          if (failed || ending || overlay.dataset.stage === "ready") return;
           overlay.dataset.stage = stage;
           if (messageEl.textContent !== heading) messageEl.textContent = heading;
           if (phaseEl.textContent !== detail) phaseEl.textContent = detail;
@@ -407,7 +412,7 @@
 
         function paintProgress() {
           frame = 0;
-          if (failed || overlay.dataset.stage === "ready") return;
+          if (failed || ending || overlay.dataset.stage === "ready") return;
           const bytes = [...received.values()].reduce((a, b) => a + b, 0);
           const mb = value => (value / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1});
           if (total) {
@@ -429,7 +434,7 @@
         }
 
         function dismissOverlay() {
-          if (failed || overlay.dataset.stage === "ready") return;
+          if (failed || ending || overlay.dataset.stage === "ready") return;
           paintProgress();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
@@ -531,7 +536,10 @@
         let lastWrite = Promise.resolve();
         let userDataReady = false;
         function persistUserData() {
-          if (!userDataReady) return Promise.reject(new Error("Saved data has not been loaded."));
+          if (!userDataReady || ending) return Promise.reject(new Error("Saved data is not writable in this tab."));
+          return queueUserDataWrite();
+        }
+        function queueUserDataWrite() {
           const write = lastWrite.then(() => new Promise((resolve, reject) => {
             FS.syncfs(false, err => err ? reject(err) : resolve());
           }));
@@ -539,7 +547,70 @@
           return write;
         }
 
+        const action = document.getElementById("session-action");
+        let presence;
+        let reconnectTimer;
+        let releaseProfile;
+        const sessionFinished = new Promise(resolve => { releaseProfile = resolve; });
+
+        function displayEnd(stage, title, detail, buttonText) {
+          overlay.dataset.stage = stage;
+          messageEl.textContent = title;
+          phaseEl.textContent = detail;
+          action.hidden = !buttonText;
+          if (buttonText) {
+            action.textContent = buttonText;
+            action.focus({preventScroll:true});
+          }
+        }
+
+        async function finishSession() {
+          displayEnd("stopping", "Ending session…", "Saving your game data.", "");
+          try {
+            await queueUserDataWrite();
+          } catch (error) {
+            console.error("[IDBFS] final sync failed:", error);
+            displayEnd("save-error", "Game data couldn’t be saved", "Keep this tab open and try saving again.", "Retry save");
+            return;
+          }
+          userDataReady = false;
+          Module.IDBFS.quit();
+          releaseProfile();
+          displayEnd("stopped", "Session ended", "Reload this page to play again.", "Reload game");
+        }
+
+        async function runGame() {
+          // In the JSPI build callMain settles after the native game loop and its
+          // destructors. The runtime stays alive so the last IDBFS write can finish.
+          const code = await Module.callMain([...Module.arguments]);
+          if (code !== 0) throw new Error(`Wesnoth exited with code ${code}.`);
+          ending = true;
+          clearTimeout(reconnectTimer);
+          presence?.close();
+          for (const connection of Object.values(Module._wsConns || {})) connection.ws?.close();
+          document.removeEventListener("click", resumeAudioContext);
+          document.removeEventListener("keydown", resumeAudioContext);
+          for (const ctx of [Module._webAudio?.ctx, Module.SDL2?.audioContext]) {
+            if (ctx && ctx.state !== "closed") ctx.close().catch(console.warn);
+          }
+          document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+          document.getElementById("game-frame").hidden = true;
+          document.getElementById("loading-credits").hidden = true;
+          track.hidden = amount.hidden = true;
+          overlay.classList.add("session-end");
+          overlay.style.removeProperty("display");
+          await finishSession();
+        }
+        action.addEventListener("click", () => {
+          if (overlay.dataset.stage === "save-error") finishSession();
+          else if (overlay.dataset.stage === "stopped") location.reload();
+        });
+        for (const event of ["keydown", "keyup", "keypress"]) {
+          action.addEventListener(event, e => e.stopPropagation());
+        }
+
         window.Module = {
+          noInitialRun: true,
           persistUserData,
           wesnothPlayable: dismissOverlay,
           wesnothLoadError: error => showError(formatReason(error)),
@@ -610,7 +681,6 @@
               });
             },
           ],
-          postRun: [() => log("postRun")],
           print: (text) => {
             log(String(text));
             window.wesnothAcceptanceLog?.(String(text));
@@ -623,6 +693,7 @@
           onRuntimeInitialized: () => {
             log("onRuntimeInitialized");
             phase("starting", "Opening Wesnoth", "Preparing the game menu…");
+            queueMicrotask(() => runGame().catch(error => showError(formatReason(error))));
           },
           onAbort: (what) => showError(String(what)),
           onExit: (code) => log(`onExit: ${code}`),
@@ -661,7 +732,7 @@
         // Best-effort persist on page close — the explicit sync-after-save
         // in C++ covers the critical path; this is a safety net.
         window.addEventListener("beforeunload", function () {
-          if (userDataReady) {
+          if (userDataReady && !ending) {
             persistUserData().catch(err => console.error("[IDBFS] beforeunload sync error:", err));
           }
         });
@@ -696,16 +767,18 @@
           await new Promise(resolve => {
             let admitted = false;
             function connect() {
-              const channel = new EventSource("/maintenance/session");
+              if (ending) return;
+              const channel = presence = new EventSource("/maintenance/session");
               channel.addEventListener("ready", () => {
                 admitted = true;
                 resolve();
               });
               channel.onerror = async () => {
+                if (ending || presence !== channel) return;
                 if (!admitted) {
                   phaseEl.textContent = "Waiting for the game server to reconnect...";
                   try {
-                    if ((await checkPage()).status === 503) {
+                    if ((await checkPage()).status === 503 && !ending) {
                       channel.close();
                       location.reload();
                       return;
@@ -713,7 +786,7 @@
                   } catch (_) { /* EventSource reconnects when the server returns. */ }
                 }
                 // Browsers stop their automatic retries after some HTTP errors.
-                if (channel.readyState === EventSource.CLOSED) setTimeout(connect, 3000);
+                if (!ending && channel.readyState === EventSource.CLOSED) reconnectTimer = setTimeout(connect, 3000);
               };
             }
             connect();
@@ -750,8 +823,8 @@
             await runScript(await (await dataLoader).blob());
             if (!failed) await runScript(await engineBytes);
             // The live engine retains a whole in-memory snapshot. Keep the lock
-            // even while hidden. The browser releases it when this document dies.
-            await new Promise(() => {});
+            // even while hidden, until a clean quit has committed the final snapshot.
+            await sessionFinished;
           });
         }
         startGame().catch(error => showError(formatReason(error)));
