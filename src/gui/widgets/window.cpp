@@ -567,6 +567,9 @@ int window::show(const unsigned auto_close_timeout)
 	// ensure the first frame renders completely.
 	draw_manager::invalidate_all();
 	events::draw();
+	if(id() != "loading_screen") {
+		EM_ASM({ Module['wesnothPlayable']?.(); });
+	}
 #endif
 
 	if(auto_close_timeout) {

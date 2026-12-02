@@ -377,7 +377,11 @@ if [[ "${package_data}" == "1" ]]; then
 fi
 
 web_asset_dir="${source_dir}/utils/dockerbuilds/emscripten"
-cp -f "${web_asset_dir}/index.html" "${output_dir}/index.html"
+if [[ "$package_data" == "1" ]]; then
+    python3 "${web_asset_dir}/prepare-loader.py" "$output_dir" "${web_asset_dir}/index.html"
+else
+    cp -f "${web_asset_dir}/index.html" "${output_dir}/index.html"
+fi
 cp -f "${web_asset_dir}/serve_coi.py" "${output_dir}/serve_coi.py"
 
 echo "Done. Artifacts in: $output_dir"
