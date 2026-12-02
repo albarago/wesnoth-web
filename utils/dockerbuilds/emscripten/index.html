@@ -438,6 +438,7 @@
           paintProgress();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
+          window.addEventListener("beforeunload", confirmLeavingGame);
           if (!document.getElementById("loading-credits-dialog")?.open) canvas.focus();
         }
 
@@ -575,6 +576,7 @@
           }
           userDataReady = false;
           Module.IDBFS.quit();
+          window.removeEventListener("beforeunload", confirmLeavingGame);
           releaseProfile();
           displayEnd("stopped", "Session ended", "Reload this page to play again.", "Reload game");
         }
@@ -729,13 +731,15 @@
         document.addEventListener("click", resumeAudioContext);
         document.addEventListener("keydown", resumeAudioContext);
 
-        // Best-effort persist on page close — the explicit sync-after-save
-        // in C++ covers the critical path; this is a safety net.
-        window.addEventListener("beforeunload", function () {
+        // Let the browser confirm reload, back, or close. Keeping this handler
+        // through the final save also protects a pending "Retry save".
+        function confirmLeavingGame(event) {
+          event.preventDefault();
+          event.returnValue = true;
           if (userDataReady && !ending) {
             persistUserData().catch(err => console.error("[IDBFS] beforeunload sync error:", err));
           }
-        });
+        }
 
         log(`crossOriginIsolated=${globalThis.crossOriginIsolated === true}`);
         log("loader booted");
@@ -743,6 +747,7 @@
         function showError(message) {
           if (failed) return;
           failed = true;
+          window.removeEventListener("beforeunload", confirmLeavingGame);
           transfer.abort();
           overlay.dataset.stage = "error";
           overlay.style.display = "flex";
