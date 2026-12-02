@@ -40,6 +40,9 @@ EM_JS(void, wa_ensure_init, (), {
 		fadeTimer: 0,
 		cache: new Map(),
 		cacheOrder: [],
+		retryAfter: new Map(),
+		request: null,
+		pending: false,
 		playGen: 0
 	};
 });
@@ -51,6 +54,7 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 	if (!wa.ctx) {
 		wa.ctx = new (window.AudioContext || window.webkitAudioContext)();
 		wa.masterGain = wa.ctx.createGain();
+		wa.masterGain.gain.value = wa.volume;
 		wa.masterGain.connect(wa.ctx.destination);
 	}
 
@@ -61,6 +65,8 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 
 	var name = UTF8ToString(name_ptr);
 	var gen = ++wa.playGen;
+	wa.pending = false;
+	if (wa.request) { wa.request.abort(); wa.request = null; }
 
 	function startPlayback(decoded) {
 		// Guard against stale decode callbacks for superseded tracks.
@@ -98,7 +104,8 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		source.onended = function() {
 			// Only mark not-playing if this is still the current source.
 			if (wa.source === source) {
-				wa.playing = false;
+				wa.source = null;
+				wa.playing = wa.pending;
 				wa.fading = false;
 			}
 		};
@@ -119,14 +126,47 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		return;
 	}
 
+	// A failed remote track stays silent briefly. This avoids refetching a
+	// missing file each time the music thinker revisits the same playlist.
+	if ((wa.retryAfter.get(name) || 0) > Date.now()) {
+		wa.playing = !!wa.source;
+		return;
+	}
+
 	// Mark as playing before async decode so music_thinker doesn't
 	// schedule another track during the decode gap.
 	wa.playing = true;
+	wa.pending = true;
 
-	// Copy OGG bytes from WASM heap (heap may be detached after decode).
-	var buf = new Uint8Array(HEAPU8.buffer, data, len).slice();
-
-	wa.ctx.decodeAudioData(buf.buffer).then(function(decoded) {
+	// Opus packages keep the stock Vorbis metadata and the published asset hash.
+	// Full packages and user add-ons still supply their original bytes directly.
+	var marker = "WESNOTH-OPUS-OGG-V1:";
+	var tagSize = marker.length + 64;
+	var tag = len >= tagSize ? String.fromCharCode.apply(null, HEAPU8.subarray(data + len - tagSize, data + len)) : "";
+	var digest = tag.slice(marker.length);
+	var encoded;
+	if (tag.startsWith(marker) && /^[a-f0-9]{64}$/.test(digest)) {
+		var path = new URL("music/" + digest + ".ogg", document.baseURI);
+		var controller = new AbortController();
+		wa.request = controller;
+		// Subresource Integrity uses Base64-encoded SHA-256 bytes.
+		var hashBytes = digest.match(/../g).map(function(pair) { return parseInt(pair, 16); });
+		var integrity = "sha256-" + btoa(String.fromCharCode.apply(null, hashBytes));
+		encoded = fetch(path, {mode: "same-origin", redirect: "error", integrity: integrity, signal: controller.signal}).then(function(response) {
+			if (!response.ok) throw Error("HTTP " + response.status);
+			return response.arrayBuffer();
+		});
+	} else {
+		encoded = Promise.resolve(HEAPU8.slice(data, data + len).buffer);
+	}
+	encoded.then(function(bytes) {
+		if (wa.playGen !== gen) return null;
+		return wa.ctx.decodeAudioData(bytes);
+	}).then(function(decoded) {
+		if (!decoded || wa.playGen !== gen) return;
+		wa.request = null;
+		wa.pending = false;
+		wa.retryAfter.delete(name);
 		// LRU cache: keep at most 3 decoded AudioBuffers.
 		wa.cache.set(name, decoded);
 		var idx = wa.cacheOrder.indexOf(name);
@@ -137,7 +177,19 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		}
 		startPlayback(decoded);
 	})["catch"](function(err) {
-		console.error("[Web Audio] decode error for " + name + ":", err);
+		if (wa.playGen !== gen) return;
+		wa.request = null;
+		wa.pending = false;
+		wa.retryAfter.set(name, Date.now() + 30000);
+		if (wa.source) {
+			wa.source.onended = null;
+			try { wa.source.stop(); } catch(e) {}
+			wa.source = null;
+		}
+		if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
+		wa.playing = false;
+		wa.fading = false;
+		console.error("[Web Audio] could not play " + name + ":", err);
 	});
 });
 
@@ -145,9 +197,12 @@ EM_JS(void, wa_halt, (), {
 	var wa = Module._webAudio;
 	if (!wa) return;
 	++wa.playGen; // invalidate any pending decode callbacks
+	wa.pending = false;
+	if (wa.request) { wa.request.abort(); wa.request = null; }
 	if (wa.source) {
 		try { wa.source.onended = null; wa.source.stop(); } catch(e) {}
 	}
+	wa.source = null;
 	if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
 	wa.playing = false;
 	wa.fading = false;
@@ -155,8 +210,11 @@ EM_JS(void, wa_halt, (), {
 
 EM_JS(void, wa_fade_out, (int ms), {
 	var wa = Module._webAudio;
-	if (!wa || !wa.source || !wa.sourceGain || !wa.playing) return;
-	++wa.playGen; // invalidate any pending decode callbacks
+	if (!wa || !wa.playing) return;
+	++wa.playGen;
+	wa.pending = false;
+	if (wa.request) { wa.request.abort(); wa.request = null; }
+	if (!wa.source || !wa.sourceGain) { wa.playing = false; return; }
 
 	var now = wa.ctx.currentTime;
 	wa.sourceGain.gain.cancelScheduledValues(now);
@@ -172,6 +230,7 @@ EM_JS(void, wa_fade_out, (int ms), {
 		wa.fadeTimer = 0;
 		if (wa.source === src) {
 			try { src.onended = null; src.stop(); } catch(e) {}
+			wa.source = null;
 			wa.playing = false;
 		}
 	}, ms);

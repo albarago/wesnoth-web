@@ -372,6 +372,14 @@ if [[ "${package_data}" == "1" ]]; then
         "--preload" "${source_dir}/sounds@/sounds"
     )
 
+    if [[ "${WESNOTH_OPUS_MUSIC:-0}" == "1" ]]; then
+        music_metadata=$(mktemp -d "${build_dir}/wesnoth-music.XXXXXXXX")
+        trap 'rm -rf "$music_metadata"' EXIT
+        python3 "${source_dir}/utils/dockerbuilds/emscripten/package-music.py" \
+            "${source_dir}/data" "$music_metadata" "${output_dir}/music"
+        packager_args+=("--exclude" "${source_dir}/data/*/music/*.ogg" "--preload" "${music_metadata}@/data")
+    fi
+
     echo "Packaging Wesnoth data"
     python3 "${emscripten_root}/tools/file_packager.py" "${packager_args[@]}"
 fi
