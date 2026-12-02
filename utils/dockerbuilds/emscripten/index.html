@@ -1291,9 +1291,13 @@
         let touch = null;
         game.addEventListener("touchstart", event => {
           const finger = event.touches[0];
+          if (event.touches.length > 1 && window.Module) Module.wesnothCanceledMapTouch = true;
           touch = event.touches.length === 1 ? {id: finger.identifier, x: finger.clientX, y: finger.clientY} : null;
         }, {capture:true, passive:true});
-        game.addEventListener("touchcancel", () => { touch = null; }, {capture:true});
+        game.addEventListener("touchcancel", () => {
+          touch = null;
+          if (window.Module) Module.wesnothCanceledMapTouch = true;
+        }, {capture:true});
         game.addEventListener("touchend", event => {
           const start = touch;
           touch = null;

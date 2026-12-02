@@ -24,6 +24,14 @@
 #include "tooltips.hpp"
 #ifdef __EMSCRIPTEN__
 #include <SDL2/SDL_timer.h>
+#include <emscripten.h>
+
+// SDL's browser backend reports touchcancel as a button release.
+EM_JS(int, wesnoth_take_canceled_map_touch, (), {
+	var canceled = Module.wesnothCanceledMapTouch;
+	Module.wesnothCanceledMapTouch = false;
+	return canceled ? 1 : 0;
+});
 #endif
 #include "sdl/input.hpp" // get_mouse_state
 
@@ -190,6 +198,7 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 		if (event.state == SDL_PRESSED) {
 			cancel_dragging();
 #ifdef __EMSCRIPTEN__
+			wesnoth_take_canceled_map_touch();
 			web_touch_started_ = SDL_GetTicks();
 #endif
 			init_dragging(dragging_touch_);
@@ -213,6 +222,9 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 		} else if (event.state == SDL_RELEASED) {
 			minimap_scrolling_ = false;
 #ifdef __EMSCRIPTEN__
+			if(wesnoth_take_canceled_map_touch()) {
+				cancel_dragging();
+			}
 			const bool tap = web_touch_can_tap_ && dragging_touch_ && !dragging_started_
 				&& loc == drag_from_hex_ && SDL_GetTicks() - web_touch_started_ < web_long_touch_ms;
 			web_touch_can_tap_ = false;
