@@ -14,9 +14,12 @@
 */
 
 
+#define GETTEXT_DOMAIN "wesnoth-lib"
+
 #include "gui/dialogs/unit_attack.hpp"
 
 #include "font/text_formatting.hpp"
+#include "formula/string_utils.hpp"
 #include "gui/auxiliary/find_widget.hpp"
 #include "gui/dialogs/attack_predictions.hpp"
 #include "gui/widgets/button.hpp"
