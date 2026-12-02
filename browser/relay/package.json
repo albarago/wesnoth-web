@@ -1,0 +1,19 @@
+{
+  "name": "wesnoth-web-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node relay.mjs example.json",
+    "test": "node --test test-relay.mjs test-transport.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

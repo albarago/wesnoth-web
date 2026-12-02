@@ -1,0 +1,26 @@
+{
+  "status": "passed",
+  "detail": "Both engines finished the same private default-era Isar game",
+  "game": "WebIsar",
+  "role": "host",
+  "browser": {
+    "role": "host",
+    "game": "WebIsar",
+    "stages": [
+      "SET_AI"
+    ],
+    "turn": 10,
+    "lastTurn": 10,
+    "finished": true,
+    "error": ""
+  },
+  "replayParity": {
+    "commands": 398,
+    "attacks": 69,
+    "moves": 121,
+    "recruits": 35,
+    "sha256": "63ea300cf6f91c6bdd62d01b72e90578dd3e93711dc1cf435a012ec592d20ac9"
+  },
+  "started": "2026-12-01T17:08:48.159Z",
+  "ended": "2026-12-01T17:09:41.882Z"
+}

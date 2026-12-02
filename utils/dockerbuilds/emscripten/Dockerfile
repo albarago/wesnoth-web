@@ -1,4 +1,4 @@
-FROM emscripten/emsdk:5.0.7
+FROM emscripten/emsdk:5.0.7@sha256:4e332f7343b6f66320bf72f7ecc01a3d9f3866721a13b0e5c7b96505d6ab148a
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -13,6 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake \
     file \
     flex \
+    ffmpeg \
+    gettext \
+    g++ \
+    curl \
+    make \
+    patch \
+    xz-utils \
     git \
     libtool \
     ninja-build \
@@ -23,23 +30,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zip \
     && rm -rf /var/lib/apt/lists/*
 
+COPY wasm-pkg-config ninja-two-jobs /tmp/wesnoth-tools/
 RUN mv /usr/bin/pkg-config /usr/bin/pkg-config.real \
-    && printf '%s\n' \
-        '#!/bin/sh' \
-        'output=$(/usr/bin/pkg-config.real "$@")' \
-        'rc=$?' \
-        'if [ "${WESNOTH_STRIP_PTHREAD_PKG_CONFIG:-0}" = "1" ] && [ -n "${PKG_CONFIG_PATH:-}" ]; then' \
-        '    case "$PKG_CONFIG_PATH" in' \
-        '        *wasm32-emscripten*)' \
-        '            printf "%s\n" "$output" | sed "s/-pthread//g; s/-sPTHREAD_POOL_SIZE=[0-9]*//g"' \
-        '            exit "$rc"' \
-        '            ;;' \
-        '    esac' \
-        'fi' \
-        'printf "%s\n" "$output"' \
-        'exit "$rc"' \
-        > /usr/bin/pkg-config \
-    && chmod +x /usr/bin/pkg-config
+    && install -m 755 /tmp/wesnoth-tools/wasm-pkg-config /usr/bin/pkg-config \
+    && mv /usr/bin/ninja /usr/bin/ninja.real \
+    && install -m 755 /tmp/wesnoth-tools/ninja-two-jobs /usr/bin/ninja
 
 WORKDIR /wesnoth
 

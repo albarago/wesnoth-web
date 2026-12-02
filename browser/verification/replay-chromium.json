@@ -1,0 +1,18 @@
+{
+  "engine": "chromium",
+  "browser": "159.0.8154.6",
+  "finished": "2026-12-01T17:27:47.732Z",
+  "timingMs": {
+    "runtimeReady": 8521,
+    "firstReplayTurn": 21989,
+    "end": 229577
+  },
+  "errors": [],
+  "result": {
+    "status": "passed",
+    "turn": 18,
+    "action": 623,
+    "total": 623,
+    "detail": "Matched 623 replay actions and native turn 18."
+  }
+}

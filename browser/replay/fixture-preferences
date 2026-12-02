@@ -1,0 +1,12 @@
+turbo=yes
+turbo_speed=16
+show_combat=no
+show_side_colors=yes
+show_ally_moves=no
+show_ai_moves=no
+show_animations=no
+show_floating_labels=no
+[hotkey]
+    command=playreplay
+    key=F8
+[/hotkey]

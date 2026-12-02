@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -eu
+# Meson's install step can invoke Ninja directly, bypassing CMake and vcpkg.
+args=()
+while (( $# )); do
+    case "$1" in
+        -j|--jobs) shift 2 ;;
+        -j[0-9]*|--jobs=*) shift ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+exec /usr/bin/ninja.real -j2 "${args[@]}"

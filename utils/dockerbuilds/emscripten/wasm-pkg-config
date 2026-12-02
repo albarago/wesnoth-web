@@ -1,0 +1,8 @@
+#!/bin/sh
+output=$(/usr/bin/pkg-config.real "$@")
+rc=$?
+case "${WESNOTH_STRIP_PTHREAD_PKG_CONFIG:-0}:${PKG_CONFIG_PATH:-}" in
+    1:*wasm32-emscripten*) printf '%s\n' "$output" | sed 's/-pthread//g; s/-sPTHREAD_POOL_SIZE=[0-9]*//g' ;;
+    *) printf '%s\n' "$output" ;;
+esac
+exit "$rc"

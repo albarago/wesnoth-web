@@ -227,3 +227,7 @@ clean.sh
 /utils/dockerbuilds/emscripten-vcpkg-cache/
 /utils/dockerbuilds/emscriptenbuild/
 /output/
+
+# Local browser build and acceptance results
+/.web-build/
+!/browser/build.sh

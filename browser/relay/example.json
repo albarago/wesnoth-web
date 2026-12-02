@@ -1,0 +1,7 @@
+{
+  "origin": "http://127.0.0.1:8040",
+  "port": 8041,
+  "routes": [
+    { "name": "127.0.0.1", "port": 15000, "connectHost": "127.0.0.1", "connectPort": 15000 }
+  ]
+}
