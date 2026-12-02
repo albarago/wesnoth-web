@@ -24,6 +24,14 @@
 
 #include <stdexcept>
 #include <clocale>
+#ifdef __EMSCRIPTEN__
+#include <cstdlib>
+#include <emscripten.h>
+
+EM_ASYNC_JS(int, load_web_language, (const char* name, const char* dir), {
+    return await Module['loadLanguage'](UTF8ToString(name), UTF8ToString(dir));
+});
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -289,21 +297,45 @@ static void wesnoth_setlocale(int category, const std::string& slocale,
 	DBG_G << "Full locale: " << std::setlocale(LC_ALL, nullptr);
 }
 
-void set_language(const language_def& locale)
+bool set_language(const language_def& selected)
 {
+	const language_def* effective = &selected;
+#ifdef __EMSCRIPTEN__
+	if(selected.localename.empty()) {
+		const char* env = std::getenv("LANG");
+		std::string browser = env ? env : "";
+		browser = browser.substr(0, browser.find('.'));
+		std::replace(browser.begin(), browser.end(), '-', '_');
+		for(const auto& lang : known_languages) {
+			if(lang.localename == browser || std::find(lang.alternates.begin(), lang.alternates.end(), browser) != lang.alternates.end()) {
+				effective = &lang;
+				break;
+			}
+			if(lang.localename.substr(0, lang.localename.find('_')) == browser.substr(0, browser.find('_')) && (effective == &selected || lang.percent > effective->percent)) {
+				effective = &lang;
+			}
+		}
+	}
+	if(!effective->localename.empty() && effective->localename != "en_US"
+		&& !load_web_language(effective->localename.c_str(), filesystem::get_intl_dir().c_str())) {
+		return false;
+	}
+#endif
+	const language_def& locale = *effective;
 	strings_.clear();
 
 	std::string locale_lc;
 	locale_lc.resize(locale.localename.size());
 	std::transform(locale.localename.begin(),locale.localename.end(),locale_lc.begin(),tolower);
 
-	current_language = locale;
+	current_language = selected;
 	time_locale_correct() = true;
 
 	wesnoth_setlocale(LC_COLLATE, locale.localename, &locale.alternates);
 	wesnoth_setlocale(LC_TIME, locale.localename, &locale.alternates);
 	translation::set_language(locale.localename, &locale.alternates);
 	load_strings(false);
+	return true;
 }
 
 bool load_strings(bool complain)

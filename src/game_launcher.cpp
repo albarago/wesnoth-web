@@ -320,7 +320,15 @@ bool game_launcher::init_language()
 	} else {
 		locale = get_locale();
 	}
-	::set_language(locale);
+	if(!::set_language(locale)) {
+		PLAIN_LOG << "Could not load " << locale.localename << "; starting in English.";
+		for(const auto& fallback : get_languages(true)) {
+			if(fallback.localename == "en_US") {
+				return ::set_language(fallback);
+			}
+		}
+		return false;
+	}
 
 	return true;
 }

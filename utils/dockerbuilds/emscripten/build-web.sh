@@ -380,6 +380,8 @@ if [[ "${package_data}" == "1" ]]; then
         packager_args+=("--exclude" "${source_dir}/data/*/music/*.ogg" "--preload" "${music_metadata}@/data")
     fi
 
+    python3 "${source_dir}/utils/dockerbuilds/emscripten/package-languages.py" "$source_dir" "${output_dir}/languages"
+
     echo "Packaging Wesnoth data"
     python3 "${emscripten_root}/tools/file_packager.py" "${packager_args[@]}"
 fi
