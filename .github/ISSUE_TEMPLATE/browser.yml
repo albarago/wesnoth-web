@@ -1,0 +1,17 @@
+name: Browser port
+description: Report a problem playing or building the browser version.
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device, or build environment
+      placeholder: Firefox on Windows 11, Safari on iPad, or Docker on Ubuntu ARM64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: Tell me what you clicked or which command you ran, what you expected, and what happened next. For a build failure, the first error helps.
+    validations:
+      required: true
