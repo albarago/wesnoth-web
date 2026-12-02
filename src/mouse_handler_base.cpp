@@ -22,6 +22,9 @@
 #include "preferences/general.hpp"
 #include "sdl/rect.hpp"
 #include "tooltips.hpp"
+#ifdef __EMSCRIPTEN__
+#include <SDL2/SDL_timer.h>
+#endif
 #include "sdl/input.hpp" // get_mouse_state
 
 static lg::log_domain log_display("display");
@@ -179,19 +182,41 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 	map_location loc = gui().hex_clicked_on(event.x, event.y);
 	mouse_update(browse, loc);
 
+#ifndef __EMSCRIPTEN__
 	static clock_t touch_timestamp = 0;
+#endif
 
 	if(is_touch_click(event)) {
 		if (event.state == SDL_PRESSED) {
 			cancel_dragging();
-			touch_timestamp = clock();
+#ifdef __EMSCRIPTEN__
+			web_touch_started_ = SDL_GetTicks();
+#endif
 			init_dragging(dragging_touch_);
+#ifdef __EMSCRIPTEN__
+			drag_from_x_ = event.x;
+			drag_from_y_ = event.y;
+			drag_from_hex_ = loc;
+			web_touch_can_tap_ = false;
+#else
+			touch_timestamp = clock();
+#endif
 			if (!mouse_button_event(event, SDL_BUTTON_LEFT, loc, true)) {
 				left_click(event.x, event.y, browse);
+#ifdef __EMSCRIPTEN__
+				web_touch_can_tap_ = !minimap_scrolling_ && gui().map_area().contains(event.x, event.y);
+				if(web_touch_can_tap_) {
+					touch_action(loc, browse);
+				}
+#endif
 			}
 		} else if (event.state == SDL_RELEASED) {
 			minimap_scrolling_ = false;
-
+#ifdef __EMSCRIPTEN__
+			const bool tap = web_touch_can_tap_ && dragging_touch_ && !dragging_started_
+				&& loc == drag_from_hex_ && SDL_GetTicks() - web_touch_started_ < web_long_touch_ms;
+			web_touch_can_tap_ = false;
+#else
 			if (!dragging_started_ && touch_timestamp > 0) {
 				clock_t dt = clock() - touch_timestamp;
 				if (dt > CLOCKS_PER_SEC * 3 / 10) {
@@ -203,11 +228,16 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 			} else {
 				touch_timestamp = 0;
 			}
-
+#endif
 			clear_dragging(event, browse);
 			mouse_button_event(event, SDL_BUTTON_LEFT, loc);
 			left_mouse_up(event.x, event.y, browse);
 			clear_drag_from_hex();
+#ifdef __EMSCRIPTEN__
+			if(tap) {
+				web_touch_tap(loc, browse);
+			}
+#endif
 		}
 	} else if(is_left_click(event)) {
 		if(event.state == SDL_PRESSED) {

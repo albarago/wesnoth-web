@@ -86,6 +86,9 @@ public:
 	void move_action(bool browse) override;
 
 	void touch_action(const map_location hex, bool browse) override;
+#ifdef __EMSCRIPTEN__
+	void web_touch_tap(const map_location& hex, bool browse) override;
+#endif
 
 	void select_or_action(bool browse);
 
@@ -157,6 +160,10 @@ protected:
 	const unit* find_unit_nonowning(const map_location& hex) const;
 	bool unit_in_cycle(unit_map::const_iterator it);
 private:
+	void move_action(bool browse, const map_location& attack_from);
+#ifdef __EMSCRIPTEN__
+	map_location web_touch_attack_from(const map_location& enemy, const unit& attacker);
+#endif
 	team& viewing_team();
 	const team& viewing_team() const;
 	team &current_team();

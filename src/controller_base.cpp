@@ -35,7 +35,9 @@
 static lg::log_domain log_display("display");
 #define ERR_DP LOG_STREAM(err, log_display)
 
+#ifndef __EMSCRIPTEN__
 static const int long_touch_duration_ms = 800;
+#endif
 
 controller_base::controller_base()
 	: game_config_(game_config_manager::get()->game_config())
@@ -183,12 +185,19 @@ void controller_base::handle_event(const SDL_Event& event)
 
 		if(last_mouse_is_touch_ && long_touch_timer_ == 0) {
 			long_touch_timer_ = gui2::add_timer(
+#ifdef __EMSCRIPTEN__
+					mouse_handler_base::web_long_touch_ms,
+#else
 					long_touch_duration_ms,
+#endif
 					std::bind(&controller_base::long_touch_callback, this, event.button.x, event.button.y));
 		}
 
 		mh_base.mouse_press(event.button, is_browsing());
-		hotkey::mbutton_event(event, get_hotkey_command_executor());
+#ifdef __EMSCRIPTEN__
+		if(!last_mouse_is_touch_)
+#endif
+			hotkey::mbutton_event(event, get_hotkey_command_executor());
 		break;
 
 	case SDL_FINGERDOWN:

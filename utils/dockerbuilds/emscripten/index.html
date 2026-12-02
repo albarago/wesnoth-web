@@ -6,6 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>The Battle for Wesnoth - Web</title>
     <style>
       html,
@@ -26,6 +27,30 @@
         touch-action: none;
         overscroll-behavior: none;
       }
+
+      #play-display {
+        position: fixed;
+        top: max(4px, env(safe-area-inset-top));
+        right: max(4px, env(safe-area-inset-right));
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: end;
+        max-width: min(20rem, 90vw);
+        color: #fff0cc;
+        font: 14px system-ui, sans-serif;
+      }
+      #play-display[hidden], #play-display-status[hidden] { display: none; }
+      #play-display-toggle, #play-display-status {
+        border: 1px solid #a58a52;
+        border-radius: 6px;
+        background: #221a12;
+        color: inherit;
+        padding: 6px 10px;
+      }
+      #play-display-toggle { min-height: 32px; touch-action: manipulation; cursor: pointer; }
+      @media (pointer: coarse) { #play-display-toggle { min-height: 44px; min-width: 44px; } }
+      #play-display-status { margin: 4px 0 0; line-height: 1.4; }
 
       #game-frame { position: relative; flex: none; }
       #mp-registration { position: absolute; touch-action: manipulation; }
@@ -285,6 +310,10 @@
       })();
     </script>
 
+    <div id="play-display" hidden>
+      <button id="play-display-toggle" type="button" aria-pressed="false">Fullscreen</button>
+      <p id="play-display-status" role="status" hidden></p>
+    </div>
     <div id="game-frame">
       <canvas
         id="canvas"
@@ -381,6 +410,115 @@
         document.addEventListener("webkitfullscreenchange", queuePresent);
         presentCanvas();
 
+        const displayControls = document.getElementById("play-display");
+        const displayToggle = document.getElementById("play-display-toggle");
+        const displayStatus = document.getElementById("play-display-status");
+        const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+        const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+        const fullscreenRequest = () => document.fullscreenEnabled ? document.documentElement.requestFullscreen :
+          document.webkitFullscreenEnabled ? document.documentElement.webkitRequestFullscreen : null;
+        let playMode = false, wakeLock = null, wakePending = false, wakeFailed = false;
+        let fullscreenPending = false, fallback = false, wasFullscreen = false, suspended = false;
+        let playable = false;
+
+        function renderDisplayControls() {
+          displayToggle.textContent = playMode ? (fullscreenElement() ? "Exit fullscreen" : "Stop keeping awake") :
+            !standalone && (fullscreenRequest() || appleMobile) ? "Fullscreen" : "Keep screen awake";
+          displayToggle.setAttribute("aria-pressed", String(playMode));
+          displayToggle.disabled = fullscreenPending;
+          const notes = [];
+          if (fallback && !standalone) {
+            notes.push(appleMobile ? "For toolbar-free play, tap Share → Add to Home Screen → Open as Web App, then launch Wesnoth from its icon." :
+              "This browser couldn’t enter fullscreen.");
+          }
+          if (playMode && wakeFailed) notes.push("The browser couldn’t keep the screen awake.");
+          else if (playMode && wakeLock && fallback) notes.push("Screen will stay awake while this page is visible.");
+          displayStatus.textContent = notes.join(" ");
+          displayStatus.hidden = !notes.length;
+        }
+
+        async function updateWakeLock() {
+          if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+            const previous = wakeLock;
+            wakeLock = null;
+            if (previous) await previous.release().catch(() => {});
+          } else if (!wakeLock && !wakePending) {
+            wakePending = true;
+            wakeFailed = false;
+            try {
+              const acquired = await navigator.wakeLock.request("screen");
+              if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+                await acquired.release();
+              } else {
+                wakeLock = acquired;
+                acquired.addEventListener("release", () => {
+                  if (wakeLock !== acquired) return;
+                  wakeLock = null;
+                  wakeFailed = playMode && document.visibilityState === "visible";
+                  renderDisplayControls();
+                });
+              }
+            } catch (_) {
+              wakeFailed = true;
+            } finally {
+              wakePending = false;
+            }
+          }
+          renderDisplayControls();
+        }
+
+        function fullscreenChanged() {
+          const active = Boolean(fullscreenElement());
+          if (active || wasFullscreen) {
+            playMode = playable && active;
+            fallback = false;
+          }
+          wasFullscreen = active;
+          if (active && !playable) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            try { Promise.resolve(exit?.call(document)).catch(() => {}); } catch (_) {}
+          }
+          updateWakeLock();
+        }
+
+        async function setPlayDisplay(on) {
+          if (!playable || fullscreenPending) return;
+          playMode = on;
+          fallback = false;
+          if (!on) {
+            updateWakeLock();
+            if (fullscreenElement()) {
+              try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+              catch (_) { fullscreenChanged(); }
+            }
+          } else if (!standalone && !fullscreenElement()) {
+            const request = fullscreenRequest();
+            if (request) {
+              fullscreenPending = true;
+              renderDisplayControls();
+              try { await request.call(document.documentElement); }
+              catch (_) { fallback = true; }
+              finally { fullscreenPending = false; }
+            } else {
+              fallback = true;
+            }
+          }
+          updateWakeLock();
+          if (playable) canvas.focus({preventScroll:true});
+        }
+
+        displayToggle.addEventListener("click", () => setPlayDisplay(!playMode));
+        for (const name of ["keydown", "keyup", "keypress"]) {
+          displayToggle.addEventListener(name, event => event.stopPropagation());
+        }
+        document.addEventListener("fullscreenchange", fullscreenChanged);
+        document.addEventListener("webkitfullscreenchange", fullscreenChanged);
+        document.addEventListener("visibilitychange", updateWakeLock);
+        window.addEventListener("pagehide", () => { suspended = true; updateWakeLock(); });
+        window.addEventListener("pageshow", () => { suspended = false; updateWakeLock(); });
+
         const bootTime = performance.now();
         const now = () => ((performance.now() - bootTime) / 1000).toFixed(2);
         const log = (text) => console.log(`[${now()}s] ${text}`);
@@ -438,6 +576,10 @@
           paintProgress();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
+          playable = true;
+          displayControls.hidden = false;
+          if (standalone) setPlayDisplay(true);
+          else renderDisplayControls();
           window.addEventListener("beforeunload", confirmLeavingGame);
           if (!document.getElementById("loading-credits-dialog")?.open) canvas.focus();
         }
@@ -587,6 +729,9 @@
           const code = await Module.callMain([...Module.arguments]);
           if (code !== 0) throw new Error(`Wesnoth exited with code ${code}.`);
           ending = true;
+          setPlayDisplay(false);
+          playable = false;
+          displayControls.hidden = true;
           clearTimeout(reconnectTimer);
           presence?.close();
           for (const connection of Object.values(Module._wsConns || {})) connection.ws?.close();
@@ -615,6 +760,7 @@
           noInitialRun: true,
           persistUserData,
           wesnothPlayable: dismissOverlay,
+          wesnothSetPlayDisplay: setPlayDisplay,
           wesnothLoadError: error => showError(formatReason(error)),
           wesnothPackageSignal: transfer.signal,
           wesnothPackageProgress: bytes => progress("wesnoth.data", bytes),

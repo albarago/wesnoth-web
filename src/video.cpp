@@ -106,20 +106,13 @@ EM_JS(int, wesnoth_web_fullscreen_pending, (), {
 
 EM_JS(void, wesnoth_web_request_fullscreen, (int on), {
 	var vp = Module.wesnothViewport;
-	var fail = function() { if (vp) { vp.pending = false; vp.dirty = true; vp.fullscreenChanged = true; } };
-	var d = document;
-	var el = d.documentElement;
-	var active = !!(d.fullscreenElement || d.webkitFullscreenElement);
-	try {
-		var fn = on ? (el.requestFullscreen || el.webkitRequestFullscreen)
-		            : (d.exitFullscreen || d.webkitExitFullscreen);
-		if (!fn || active == !!on) { fail(); return; }
-		if (vp) vp.pending = true;
-		var p = fn.call(on ? el : d);
-		if (p && p.catch) p.catch(fail);
-	} catch (e) {
-		fail();
-	}
+	if (!vp || typeof Module.wesnothSetPlayDisplay !== "function") return;
+	vp.pending = true;
+	Promise.resolve(Module.wesnothSetPlayDisplay(!!on)).finally(function() {
+		vp.pending = false;
+		vp.dirty = true;
+		vp.fullscreenChanged = true;
+	});
 });
 
 // Publish the CSS presentation size of the canvas. The shell's
