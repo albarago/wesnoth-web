@@ -144,6 +144,8 @@
         line-height: 1.45;
       }
       #loading-phase { overflow-wrap: anywhere; }
+      #loading-transfer { font-variant-numeric: tabular-nums; }
+      #loading-transfer span { white-space: nowrap; }
       #loading-amount { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
       #loading-credits, #session-action, #loading-credits-dialog button {
         min-width: 95px;
@@ -215,7 +217,11 @@
           <div id="loading-bar-track" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100">
             <div id="loading-bar-fill"></div>
           </div>
-          <div class="loading-status"><span id="loading-phase" role="status">Initializing…</span><span id="loading-amount"></span></div>
+          <div class="loading-status">
+            <span id="loading-phase" role="status">Initializing…</span>
+            <span id="loading-transfer" hidden><span id="loading-bytes"></span> <span id="loading-rate" title="Estimated download speed"></span></span>
+            <span id="loading-amount"></span>
+          </div>
           <button id="session-action" type="button" hidden>Reload game</button>
         </section>
         <button id="loading-credits" type="button" aria-haspopup="dialog" aria-controls="loading-credits-dialog">Credits</button>
@@ -535,6 +541,13 @@
         const received = new Map();
         const total = sizes && Object.values(sizes).reduce((a, b) => a + b, 0);
         const encodings = new Map();
+        const transferEl = document.getElementById("loading-transfer");
+        const bytesEl = document.getElementById("loading-bytes");
+        const rateEl = document.getElementById("loading-rate");
+        const wireSizes = new Map();
+        const samples = [];
+        let wireTotal = 0;
+        let meterTimer = 0;
         let brotliSizes;
         let downloadDetail = "Downloading game assets…";
         let frame = 0;
@@ -549,9 +562,47 @@
           overlay.dataset.stage = stage;
           if (messageEl.textContent !== heading) messageEl.textContent = heading;
           if (phaseEl.textContent !== detail) phaseEl.textContent = detail;
+          if (stage === "downloading" && wireTotal && !cachedData) {
+            if (!meterTimer) {
+              phaseEl.hidden = true;
+              transferEl.hidden = false;
+              sampleTransfer();
+              meterTimer = setInterval(sampleTransfer, 500);
+            }
+          } else {
+            stopMeter();
+          }
         }
 
-        const mb = value => (value / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1});
+        const decimal = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
+        const mb = value => decimal.format(value / 1e6);
+
+        function stopMeter() {
+          clearInterval(meterTimer);
+          meterTimer = 0;
+          samples.length = 0;
+          transferEl.hidden = true;
+          phaseEl.hidden = false;
+          rateEl.textContent = "";
+        }
+
+        function sampleTransfer() {
+          // Fetch streams contain decoded bytes. Weight each file by its own
+          // negotiated size to estimate payload bytes while downloads overlap.
+          let bytes = 0;
+          for (const [name, length] of wireSizes) {
+            bytes += ((received.get(name) || 0) / sizes[name]) * length;
+          }
+          bytesEl.textContent = `${mb(bytes)} / ${mb(wireTotal)} MB`;
+          const time = performance.now();
+          samples.push({time, bytes});
+          while (samples.length > 1 && samples[1].time <= time - 3000) samples.shift();
+          const elapsed = time - samples[0].time;
+          if (elapsed >= 500) {
+            const kbps = 8 * (bytes - samples[0].bytes) / elapsed;
+            rateEl.textContent = kbps >= 1000 ? `· ${decimal.format(kbps / 1000)} Mb/s` : `· ${Math.round(kbps)} kb/s`;
+          }
+        }
 
         function updateDownloadDetail() {
           if (!sizes) return;
@@ -560,8 +611,10 @@
             const encoding = encodings.get(name);
             const length = encoding === "identity" ? raw : encoding === "br" ? brotliSizes?.[name] : undefined;
             if (!Number.isSafeInteger(length) || length <= 0) return;
+            wireSizes.set(name, length);
             downloadBytes += length;
           }
+          wireTotal = downloadBytes;
           downloadDetail = `First download · ${mb(downloadBytes)} MB`;
           if (!cachedData && overlay.dataset.stage === "downloading") phase("downloading", "Loading game files", downloadDetail);
         }
@@ -596,6 +649,7 @@
         function dismissOverlay() {
           if (failed || ending || overlay.dataset.stage === "ready") return;
           paintProgress();
+          stopMeter();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
           playable = true;
@@ -935,6 +989,7 @@
         log("loader booted");
 
         function showError(message) {
+          stopMeter();
           if (failed) return;
           failed = true;
           window.removeEventListener("beforeunload", confirmLeavingGame);
