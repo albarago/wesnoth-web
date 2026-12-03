@@ -7,9 +7,10 @@
 #include <boost/iostreams/device/array.hpp>
 #include <boost/iostreams/stream.hpp>
 #include <emscripten.h>
+#include <cstdlib>
 
 namespace {
-EM_JS_DEPS(addon_download, "$UTF8ToString,malloc,free");
+EM_JS_DEPS(addon_download, "$UTF8ToString,malloc");
 
 // The stock dialog polls progress. Copy each network chunk straight into the final
 // Wasm buffer, so a large package does not need a second complete JS-side copy.
@@ -62,25 +63,26 @@ EM_JS(void, package_status, (int id, unsigned* status), {
 	HEAPU32.set([job.loaded, job.total, job.done, job.ok ? job.ptr : 0], status >>> 2);
 });
 
-EM_JS(void, close_package, (int id), {
+EM_JS(void*, close_package, (int id), {
 	const jobs = Module.wesnothAddonDownloads;
 	const job = jobs && jobs.get(id);
 	if (job) {
 		job.abort.abort();
-		if (job.ptr) _free(job.ptr);
 		jobs.delete(id);
+		return job.ptr;
 	}
+	return 0;
 });
 
 class package_transfer : public gui2::dialogs::network_transmission::connection_data {
 public:
 	explicit package_transfer(int id) : id_(id) {}
-	~package_transfer() override { close_package(id_); }
+	~package_transfer() override { std::free(close_package(id_)); }
 	void poll() override { package_status(id_, status_); }
 	std::size_t current() override { return status_[0]; }
 	std::size_t total() override { return status_[1]; }
 	bool finished() override { return status_[2]; }
-	void cancel() override { close_package(id_); }
+	void cancel() override { std::free(close_package(id_)); }
 	const char* data() const { return reinterpret_cast<const char*>(status_[3]); }
 private:
 	int id_;
