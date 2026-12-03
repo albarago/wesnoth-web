@@ -10,7 +10,7 @@ If you’re new to Wesnoth, try **Campaigns → The South Guard**. A few turns i
 
 ## What I’ve tried
 
-The check I care about most is whether the browser and desktop agree on what happened in a game. The downloadable build replayed all 623 actions of a stock desktop match in Chromium, Firefox and WebKit. All three reached turn 18 with the same checked game state. [Reproduce the replay](browser/BUILD.md#replay-a-desktop-game)
+The check I care about most is whether the browser and desktop agree on what happened in a game. The release build replayed all 623 actions of a stock desktop match in Chromium, Firefox and WebKit. All three reached turn 18 with the same checked game state. [Reproduce the replay](browser/BUILD.md#replay-a-desktop-game)
 
 In two earlier private matches on this port, the browser hosted one game and joined the other. Both games finished, and the two sides recorded the same commands. The player seats used Wesnoth’s built-in AI so the runs could be repeated. An abrupt disconnect caused an out-of-sync error in a separate test. Reconnecting mid-match and playing a full game on a physical phone are still things I’d like help testing. [Browser as guest](browser/verification/private-match-join.json) · [Browser as host](browser/verification/private-match-host.json)
 
