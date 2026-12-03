@@ -57,7 +57,8 @@ def prepare_loader(source):
     # archive into a contiguous array. Size is known even for compressed HTTP.
     a = source.index('        const chunks = [];')
     b = source.index('        return packageData.buffer;', a)
-    replace_once(source[a:b], '''        const packageData = new Uint8Array(packageSize);
+    replace_once(source[a:b], '''        Module['wesnothPackageEncoding']?.(response.headers.get('Content-Encoding'));
+        const packageData = new Uint8Array(packageSize);
         const reader = response.body.getReader();
         let loaded = 0;
         for (;;) {

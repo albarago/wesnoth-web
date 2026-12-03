@@ -534,6 +534,9 @@
         const sizes = /* build:asset-sizes */ null;
         const received = new Map();
         const total = sizes && Object.values(sizes).reduce((a, b) => a + b, 0);
+        const encodings = new Map();
+        let brotliSizes;
+        let downloadDetail = "Downloading game assets…";
         let frame = 0;
         let cachedData = false;
         let legacyTab = false;
@@ -548,21 +551,40 @@
           if (phaseEl.textContent !== detail) phaseEl.textContent = detail;
         }
 
+        const mb = value => (value / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1});
+
+        function updateDownloadDetail() {
+          if (!sizes) return;
+          let downloadBytes = 0;
+          for (const [name, raw] of Object.entries(sizes)) {
+            const encoding = encodings.get(name);
+            const length = encoding === "identity" ? raw : encoding === "br" ? brotliSizes?.[name] : undefined;
+            if (!Number.isSafeInteger(length) || length <= 0) return;
+            downloadBytes += length;
+          }
+          downloadDetail = `First download · ${mb(downloadBytes)} MB`;
+          if (!cachedData && overlay.dataset.stage === "downloading") phase("downloading", "Loading game files", downloadDetail);
+        }
+
+        function assetEncoding(name, encoding) {
+          encodings.set(name, encoding || "identity");
+          updateDownloadDetail();
+        }
+
         function paintProgress() {
           frame = 0;
           if (failed || ending || overlay.dataset.stage === "ready") return;
           const bytes = [...received.values()].reduce((a, b) => a + b, 0);
-          const mb = value => (value / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1});
           if (total) {
             const percent = Math.min(100, Math.floor(100 * bytes / total));
             track.setAttribute("aria-valuemax", total);
             track.setAttribute("aria-valuenow", bytes);
             barFill.style.width = `${100 * bytes / total}%`;
-            amount.textContent = `${mb(bytes)} / ${mb(total)} MB · ${percent}%`;
+            amount.textContent = `${percent}% loaded`;
             track.setAttribute("aria-valuetext", amount.textContent);
             if (bytes === total && !legacyTab) phase("starting", "Opening Wesnoth", "Preparing the game menu…");
           } else {
-            amount.textContent = `${mb(bytes)} MB`;
+            amount.textContent = `${mb(bytes)} MB loaded`;
           }
         }
 
@@ -591,6 +613,7 @@
         async function readAsset(name) {
           const response = await fetch(name, {signal: transfer.signal});
           if (!response.ok) throw Error(`${name} returned HTTP ${response.status}`);
+          assetEncoding(name, response.headers.get("Content-Encoding"));
           const reader = response.body.getReader();
           const stream = new ReadableStream({
             async pull(controller) {
@@ -763,10 +786,11 @@
           wesnothSetPlayDisplay: setPlayDisplay,
           wesnothLoadError: error => showError(formatReason(error)),
           wesnothPackageSignal: transfer.signal,
+          wesnothPackageEncoding: encoding => assetEncoding("wesnoth.data", encoding),
           wesnothPackageProgress: bytes => progress("wesnoth.data", bytes),
           wesnothPackageCache: fromCache => {
             cachedData = fromCache;
-            if (!legacyTab) phase("downloading", "Loading game files", fromCache ? "Reading saved game assets…" : "Downloading game assets…");
+            if (!legacyTab) phase("downloading", "Loading game files", fromCache ? "Reading saved game assets…" : downloadDetail);
           },
           arguments: [
             "--no-log-to-file",
@@ -834,7 +858,7 @@
                 userDataReady = true;
                 if (legacyTab) {
                   legacyTab = false;
-                  phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : "Downloading game assets…");
+                  phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
                   paintProgress();
                 }
                 if (window.wesnothPrepareAcceptance) {
@@ -974,6 +998,15 @@
           await navigator.locks.request("wesnoth-userdata", async () => {
             phase("downloading", "Loading game files", "Downloading the engine and game index…");
             paintProgress();
+            // The host measures its own precompressed files. Self-hosts can omit the manifest.
+            if (/^\/assets-[0-9a-f]{12}\/$/.test(new URL(document.baseURI).pathname)) {
+              fetch("brotli-sizes.json", {signal: transfer.signal}).then(async response => {
+                if (response.ok) {
+                  brotliSizes = await response.json();
+                  updateDownloadDetail();
+                }
+              }).catch(() => {});
+            }
             const dataLoader = readAsset("wesnoth.data.js");
             const engine = readAsset("wesnoth.js");
             const compiled = readAsset("wesnoth.wasm").then(response => {
