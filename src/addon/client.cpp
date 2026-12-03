@@ -22,6 +22,7 @@
 #ifdef __EMSCRIPTEN__
 #include "filesystem.hpp"
 #include "filesystem_emscripten.hpp"
+#include "addon/download_emscripten.hpp"
 #endif
 #include "font/pango/escape.hpp"
 #include "formula/string_utils.hpp"
@@ -342,8 +343,14 @@ bool addons_client::download_addon(config& archive_cfg, const std::string& id, c
 
 	LOG_ADDONS << "downloading " << id;
 
+	const auto message = VGETTEXT("Downloading add-on <i>$addon_title</i>...", i18n_symbols);
+#ifdef __EMSCRIPTEN__
+	if (host_ == "add-ons.wesnoth.org" && addons::web::download(port_, request_body, archive_cfg, message)) {
+		return !update_last_error(archive_cfg);
+	}
+#endif
 	send_request(request_buf, archive_cfg);
-	wait_for_transfer_done(VGETTEXT("Downloading add-on <i>$addon_title</i>...", i18n_symbols));
+	wait_for_transfer_done(message);
 
 	return !update_last_error(archive_cfg);
 }
