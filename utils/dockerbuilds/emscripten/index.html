@@ -827,7 +827,7 @@
         }
         action.addEventListener("click", () => {
           if (overlay.dataset.stage === "save-error") finishSession();
-          else if (overlay.dataset.stage === "stopped") location.reload();
+          else if (["stopped", "error", "crashed"].includes(overlay.dataset.stage)) location.reload();
         });
         for (const event of ["keydown", "keyup", "keypress"]) {
           action.addEventListener(event, e => e.stopPropagation());
@@ -939,9 +939,9 @@
           onRuntimeInitialized: () => {
             log("onRuntimeInitialized");
             phase("starting", "Opening Wesnoth", "Preparing the game menu…");
-            queueMicrotask(() => runGame().catch(error => showError(formatReason(error))));
+            queueMicrotask(() => runGame().catch(error => showError(formatReason(error), {runtime: true})));
           },
-          onAbort: (what) => showError(String(what)),
+          onAbort: (what) => showError(String(what), {runtime: true}),
           onExit: (code) => log(`onExit: ${code}`),
           // Called by the engine after it publishes wesnothPresentSize.
           wesnothPresentCanvas: presentCanvas,
@@ -988,16 +988,24 @@
         log(`crossOriginIsolated=${globalThis.crossOriginIsolated === true}`);
         log("loader booted");
 
-        function showError(message) {
+        function showError(message, {runtime = false} = {}) {
           stopMeter();
           if (failed) return;
+          const crashed = runtime || playable || overlay.dataset.stage === "ready";
           failed = true;
+          userDataReady = false;
+          playable = false;
+          setPlayDisplay(false);
+          displayControls.hidden = true;
           window.removeEventListener("beforeunload", confirmLeavingGame);
           transfer.abort();
-          overlay.dataset.stage = "error";
+          track.hidden = amount.hidden = true;
           overlay.style.display = "flex";
-          messageEl.textContent = "Unable to start Wesnoth";
-          phaseEl.textContent = message;
+          // Keep the profile lock until unload. An aborted runtime must never
+          // flush its partial in-memory state or race another tab's saved data.
+          displayEnd(crashed ? "crashed" : "error",
+            crashed ? "Wesnoth stopped unexpectedly" : "Unable to start Wesnoth",
+            message, "Reload game");
         }
         if (typeof WebAssembly.Suspending !== "function" || typeof WebAssembly.promising !== "function") {
           showError("This browser needs WebAssembly JS Promise Integration (JSPI) to play.");
