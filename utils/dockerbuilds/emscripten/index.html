@@ -994,8 +994,8 @@
           const crashed = runtime || playable || overlay.dataset.stage === "ready";
           failed = true;
           userDataReady = false;
-          playable = false;
           setPlayDisplay(false);
+          playable = false;
           displayControls.hidden = true;
           window.removeEventListener("beforeunload", confirmLeavingGame);
           transfer.abort();
