@@ -57,6 +57,8 @@ em_flags=(
     "-fwasm-exceptions"
 )
 em_link_flags=()
+# Give SDL an integer backing scale without replacing the browser's devicePixelRatio.
+em_link_flags+=("-Wl,--wrap=emscripten_get_device_pixel_ratio")
 pthreads_cmake=OFF
 
 if [[ "$use_pthreads" == "1" && "$vcpkg_target_triplet" == "wasm32-emscripten" ]]; then

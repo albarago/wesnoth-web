@@ -37,8 +37,8 @@ uint32_t get_mouse_state(int *x, int *y)
 	}
 
 #ifdef __EMSCRIPTEN__
-	// On Emscripten, SDL2 already scales mouse coordinates from CSS pixel
-	// space to the canvas backing store (see SDL_emscriptenevents.c).
+	// SDL2's web driver scales mouse coordinates from the presented CSS
+	// rectangle to the logical SDL window, independently of backing density.
 	// The native input_area translation assumes desktop windowing semantics
 	// (letterboxing offsets, window vs output size) that don't apply here
 	// and can cause double-scaling if input_area_ drifts from the backing

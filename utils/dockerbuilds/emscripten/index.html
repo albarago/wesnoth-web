@@ -333,15 +333,6 @@
 
     <script>
       (() => {
-        try {
-          Object.defineProperty(window, "devicePixelRatio", {
-            value: 1,
-            configurable: true,
-          });
-        } catch (_err) {
-          // Ignore if browser prevents overriding.
-        }
-
         // Force preserveDrawingBuffer on all WebGL contexts (needed for
         // Playwright screenshots and pixel probes).
         const _origGetContext = HTMLCanvasElement.prototype.getContext;
@@ -370,7 +361,7 @@
         }
 
         // ── Canvas presentation (letterbox + fit-down) ───────────────
-        // Never touches canvas.width/height (the engine's logical surface);
+        // Never touches canvas.width/height (the engine's drawable size);
         // only the displayed CSS size. The engine publishes the size the
         // user should see in Module.wesnothPresentSize (e.g. 800x540 for a
         // manual mode backed by a 1280x864 surface). Until then, or while a
