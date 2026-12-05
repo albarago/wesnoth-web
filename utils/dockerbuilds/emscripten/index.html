@@ -688,11 +688,11 @@
 
         class InterruptedDownload extends Error {}
 
-        async function retryTransfer(name, consume) {
+        async function retryTransfer(name, consume, {admission = false, keepProgress = false} = {}) {
           for (let attempt = 0; ; attempt++) {
             if (attempt || !navigator.onLine) {
               reconnecting.add(name);
-              phase("downloading", "Reconnecting…", "Downloads retry when this page is visible and back online.");
+              phase(admission ? "admission" : "downloading", "Reconnecting…", "Wesnoth retries when this page is visible and back online.");
               await waitForConnection(500 * attempt);
               reconnecting.delete(name);
             }
@@ -708,7 +708,9 @@
               }
             }, 1000);
             try {
-              if (!reconnecting.size && !legacyTab) {
+              if (admission) {
+                phase("admission", "Opening Wesnoth", "Connecting to the game server…");
+              } else if (!reconnecting.size && !legacyTab) {
                 phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
               }
               const result = await consume(controller.signal, active, () => clearInterval(timer));
@@ -719,7 +721,7 @@
               if (!(error instanceof InterruptedDownload || error instanceof TypeError || controller.signal.aborted)) throw error;
               if (attempt >= 3) throw new Error(`Connection interrupted while loading ${name}. Reload game to try again.`);
               log(`${name} interrupted: ${formatReason(error)}`);
-              progress(name, 0);
+              if (!admission && !keepProgress) progress(name, 0);
             } finally {
               clearInterval(timer);
               transfer.signal.removeEventListener("abort", abort);
@@ -728,12 +730,16 @@
           }
         }
 
-        async function readAsset(name, signal, active, finished, url = name) {
-          const response = await fetch(url, {signal});
+        function checkDownload(name, response) {
           if (response.status === 408 || response.status === 429 || response.status >= 500) {
             throw new InterruptedDownload(`${name} returned HTTP ${response.status}`);
           }
           if (!response.ok) throw Error(`${name} returned HTTP ${response.status}`);
+        }
+
+        async function readAsset(name, signal, active, finished) {
+          const response = await fetch(name, {signal});
+          checkDownload(name, response);
           active();
           assetEncoding(name, response.headers.get("Content-Encoding"));
           const reader = response.body.getReader();
@@ -759,20 +765,64 @@
         }
 
         async function readPackage(url, packageSize) {
+          const name = "wesnoth.data";
           const data = new Uint8Array(packageSize);
+          const address = new URL(url, document.baseURI);
+          const pinned = address.origin === location.origin &&
+            /^\/assets-[0-9a-f]{12}\/wesnoth\.data$/.test(address.pathname);
+          let offset = 0;
+          let validator;
           return retryTransfer("wesnoth.data", async (signal, active, finished) => {
-            const response = await readAsset("wesnoth.data", signal, active, finished, url);
+            // Range requests use the identity representation. A release-pinned
+            // URL identifies the same decoded bytes even after Brotli.
+            let response;
+            let resumed = false;
+            if (offset > 0 && offset < packageSize && (validator || pinned)) {
+              const headers = {Range: `bytes=${offset}-`};
+              if (validator) headers["If-Range"] = validator;
+              const partial = await fetch(address, {signal, headers});
+              const encoding = partial.headers.get("Content-Encoding");
+              if (partial.status === 206 &&
+                  (!encoding || encoding === "identity") &&
+                  partial.headers.get("Content-Range") === `bytes ${offset}-${packageSize - 1}/${packageSize}` &&
+                  (!validator || partial.headers.get("ETag") === validator)) {
+                log(`${name} resuming at byte ${offset}`);
+                response = partial;
+                resumed = true;
+              } else if (partial.status === 200) {
+                response = partial;
+              } else {
+                if (partial.status >= 500 || partial.status === 408 || partial.status === 429) checkDownload(name, partial);
+                await partial.body?.cancel();
+              }
+            }
+            response ??= await fetch(address, {signal});
+            checkDownload(name, response);
+            if (response.status === 200) {
+              offset = 0;
+              progress(name, 0);
+            } else if (!resumed) {
+              throw Error(`Unexpected partial response for ${name}`);
+            }
+            active();
+            const encoding = response.headers.get("Content-Encoding");
+            const etag = response.headers.get("ETag");
+            validator = (!encoding || encoding === "identity") && etag?.startsWith('"') ? etag : undefined;
+            assetEncoding(name, encoding);
             const reader = response.body.getReader();
-            let offset = 0;
             for (;;) {
               const {value, done} = await reader.read();
+              active();
               if (done) break;
+              if (value.byteLength > packageSize - offset) throw Error(`Unexpected size for ${name}`);
               data.set(value, offset);
               offset += value.byteLength;
+              progress(name, offset);
             }
             if (offset !== packageSize) throw new InterruptedDownload("Incomplete game data");
+            finished();
             return data.buffer;
-          });
+          }, {keepProgress: true});
         }
 
         async function runScript(blob) {
@@ -1099,9 +1149,13 @@
           showError("This browser needs WebAssembly JS Promise Integration (JSPI) to play.");
           return;
         }
-        const checkPage = () => fetch(location.href, {method: "HEAD", cache: "no-store", mode: "same-origin"});
+        const checkPage = signal => fetch(location.href, {method: "HEAD", cache: "no-store", mode: "same-origin", signal});
         async function admitSession() {
-          const response = await checkPage();
+          const response = await retryTransfer("the game server", async signal => {
+            const page = await checkPage(signal);
+            if (page.status !== 503) checkDownload("The game server", page);
+            return page;
+          }, {admission: true});
           if (response.status === 503) {
             location.reload();
             return new Promise(() => {});
