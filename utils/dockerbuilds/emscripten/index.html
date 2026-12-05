@@ -848,7 +848,6 @@
           wsProxyUrl: location.origin === "http://127.0.0.1:8040"
             ? "ws://127.0.0.1:8041"
             : `wss://${location.host}/relay`,
-          ENV: { SDL_VIDEO_HIGHDPI_DISABLED: "1" },
           async loadLanguage(locale, root) {
             try {
               if (!/^[A-Za-z0-9_@]+$/.test(locale)) throw Error('Invalid locale');
