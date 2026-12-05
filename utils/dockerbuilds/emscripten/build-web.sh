@@ -395,5 +395,6 @@ else
     cp -f "${web_asset_dir}/index.html" "${output_dir}/index.html"
 fi
 cp -f "${web_asset_dir}/serve_coi.py" "${output_dir}/serve_coi.py"
+cp -f "${source_dir}/packaging/icons/hicolor/512x512/apps/wesnoth-icon.png" "${output_dir}/wesnoth-icon.png"
 
 echo "Done. Artifacts in: $output_dir"

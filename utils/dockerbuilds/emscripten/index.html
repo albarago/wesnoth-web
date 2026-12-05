@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Wesnoth" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/wesnoth-icon.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/wesnoth-icon.png" />
     <title>The Battle for Wesnoth - Web</title>
     <style>
       html,
@@ -67,8 +70,8 @@
         /* The engine owns the backing-store size (canvas.width/height); this
          page only presents it: centered on black, scaled down uniformly by
          presentCanvas() when it is larger than the viewport. SDL maps
-         pointer coordinates from the displayed CSS size to the backing
-         store itself, so no other coordinate conversion happens here. */
+         pointer coordinates from the displayed CSS size to the logical
+         game surface, so no other coordinate conversion happens here. */
       }
 
       /* Stock title map, wood background and layered title logo, embedded for the first paint. */
@@ -416,7 +419,7 @@
         const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
         const fullscreenRequest = () => document.fullscreenEnabled ? document.documentElement.requestFullscreen :
           document.webkitFullscreenEnabled ? document.documentElement.webkitRequestFullscreen : null;
-        let playMode = false, wakeLock = null, wakePending = false, wakeFailed = false;
+        let playMode = false, loadingWake = false, wakeLock = null, wakePending = false, wakeFailed = false;
         let fullscreenPending = false, fallback = false, wasFullscreen = false, suspended = false;
         let playable = false;
 
@@ -436,8 +439,11 @@
           displayStatus.hidden = !notes.length;
         }
 
+        const wantsWakeLock = () => (loadingWake || (playMode && playable)) &&
+          !suspended && document.visibilityState === "visible";
+
         async function updateWakeLock() {
-          if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+          if (!wantsWakeLock()) {
             const previous = wakeLock;
             wakeLock = null;
             if (previous) await previous.release().catch(() => {});
@@ -445,8 +451,9 @@
             wakePending = true;
             wakeFailed = false;
             try {
+              if (!navigator.wakeLock) return;
               const acquired = await navigator.wakeLock.request("screen");
-              if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+              if (!wantsWakeLock()) {
                 await acquired.release();
               } else {
                 wakeLock = acquired;
@@ -547,13 +554,14 @@
         let failed = false;
         let ending = false;
         const transfer = new AbortController();
+        const reconnecting = new Set();
 
         function phase(stage, heading, detail) {
           if (failed || ending || overlay.dataset.stage === "ready") return;
           overlay.dataset.stage = stage;
           if (messageEl.textContent !== heading) messageEl.textContent = heading;
           if (phaseEl.textContent !== detail) phaseEl.textContent = detail;
-          if (stage === "downloading" && wireTotal && !cachedData) {
+          if (stage === "downloading" && wireTotal && !cachedData && !reconnecting.size) {
             if (!meterTimer) {
               phaseEl.hidden = true;
               transferEl.hidden = false;
@@ -586,6 +594,7 @@
           }
           bytesEl.textContent = `${mb(bytes)} / ${mb(wireTotal)} MB`;
           const time = performance.now();
+          if (samples.length && samples.at(-1).bytes > bytes) samples.length = 0;
           samples.push({time, bytes});
           while (samples.length > 1 && samples[1].time <= time - 3000) samples.shift();
           const elapsed = time - samples[0].time;
@@ -643,32 +652,103 @@
           stopMeter();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
+          loadingWake = false;
           playable = true;
           displayControls.hidden = false;
           if (standalone) setPlayDisplay(true);
-          else renderDisplayControls();
+          else updateWakeLock();
           window.addEventListener("beforeunload", confirmLeavingGame);
           if (!document.getElementById("loading-credits-dialog")?.open) canvas.focus();
         }
 
         const formatReason = reason => String(reason?.message || reason);
 
-        // Scripts and Wasm fetch in parallel after admission and the profile lock.
-        // The data script runs first to install its filesystem preRun dependency.
-        async function readAsset(name) {
-          const response = await fetch(name, {signal: transfer.signal});
+        function waitForConnection(delay = 0) {
+          return new Promise((resolve, reject) => {
+            const events = [[document, "visibilitychange"], [window, "online"], [window, "offline"],
+              [window, "pageshow"], [window, "pagehide"]];
+            let timer;
+            function cleanup() {
+              clearTimeout(timer);
+              for (const [target, event] of events) target.removeEventListener(event, check);
+              transfer.signal.removeEventListener("abort", abort);
+            }
+            function abort() { cleanup(); reject(transfer.signal.reason); }
+            function check() {
+              clearTimeout(timer);
+              if (suspended || document.hidden || !navigator.onLine) return;
+              timer = setTimeout(() => { cleanup(); resolve(); }, delay);
+            }
+            if (transfer.signal.aborted) return abort();
+            transfer.signal.addEventListener("abort", abort, {once:true});
+            for (const [target, event] of events) target.addEventListener(event, check);
+            check();
+          });
+        }
+
+        class InterruptedDownload extends Error {}
+
+        async function retryTransfer(name, consume) {
+          for (let attempt = 0; ; attempt++) {
+            if (attempt || !navigator.onLine) {
+              reconnecting.add(name);
+              phase("downloading", "Reconnecting…", "Downloads retry when this page is visible and back online.");
+              await waitForConnection(500 * attempt);
+              reconnecting.delete(name);
+            }
+            transfer.signal.throwIfAborted();
+            const controller = new AbortController();
+            const abort = () => controller.abort(transfer.signal.reason);
+            transfer.signal.addEventListener("abort", abort, {once:true});
+            let activity = Date.now();
+            const active = () => { activity = Date.now(); };
+            const timer = setInterval(() => {
+              if (!document.hidden && !suspended && Date.now() - activity >= 25000) {
+                controller.abort(new InterruptedDownload(`${name} stopped downloading`));
+              }
+            }, 1000);
+            try {
+              if (!reconnecting.size && !legacyTab) {
+                phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
+              }
+              const result = await consume(controller.signal, active, () => clearInterval(timer));
+              log(`${name} ready after ${attempt + 1} attempt(s)`);
+              return result;
+            } catch (error) {
+              if (transfer.signal.aborted) throw error;
+              if (!(error instanceof InterruptedDownload || error instanceof TypeError || controller.signal.aborted)) throw error;
+              if (attempt >= 3) throw new Error(`Connection interrupted while loading ${name}. Reload game to try again.`);
+              log(`${name} interrupted: ${formatReason(error)}`);
+              progress(name, 0);
+            } finally {
+              clearInterval(timer);
+              transfer.signal.removeEventListener("abort", abort);
+              controller.abort();
+            }
+          }
+        }
+
+        async function readAsset(name, signal, active, finished, url = name) {
+          const response = await fetch(url, {signal});
+          if (response.status === 408 || response.status === 429 || response.status >= 500) {
+            throw new InterruptedDownload(`${name} returned HTTP ${response.status}`);
+          }
           if (!response.ok) throw Error(`${name} returned HTTP ${response.status}`);
+          active();
           assetEncoding(name, response.headers.get("Content-Encoding"));
           const reader = response.body.getReader();
+          let count = 0;
           const stream = new ReadableStream({
             async pull(controller) {
               const {value, done} = await reader.read();
+              active();
               if (done) {
-                if (sizes && (received.get(name) || 0) !== sizes[name]) throw Error(`Incomplete ${name}. Reload to try again.`);
+                if (sizes && count !== sizes[name]) throw new InterruptedDownload(`Incomplete ${name}`);
+                finished();
                 controller.close();
                 return;
               }
-              const count = (received.get(name) || 0) + value.byteLength;
+              count += value.byteLength;
               if (sizes && count > sizes[name]) throw Error(`Unexpected size for ${name}. Reload to try again.`);
               progress(name, count);
               controller.enqueue(value);
@@ -676,6 +756,23 @@
             cancel(reason) { return reader.cancel(reason); },
           });
           return new Response(stream, {headers: {"Content-Type": response.headers.get("Content-Type") || "application/octet-stream"}});
+        }
+
+        async function readPackage(url, packageSize) {
+          const data = new Uint8Array(packageSize);
+          return retryTransfer("wesnoth.data", async (signal, active, finished) => {
+            const response = await readAsset("wesnoth.data", signal, active, finished, url);
+            const reader = response.body.getReader();
+            let offset = 0;
+            for (;;) {
+              const {value, done} = await reader.read();
+              if (done) break;
+              data.set(value, offset);
+              offset += value.byteLength;
+            }
+            if (offset !== packageSize) throw new InterruptedDownload("Incomplete game data");
+            return data.buffer;
+          });
         }
 
         async function runScript(blob) {
@@ -830,8 +927,7 @@
           wesnothPlayable: dismissOverlay,
           wesnothSetPlayDisplay: setPlayDisplay,
           wesnothLoadError: error => showError(formatReason(error)),
-          wesnothPackageSignal: transfer.signal,
-          wesnothPackageEncoding: encoding => assetEncoding("wesnoth.data", encoding),
+          wesnothReadPackage: readPackage,
           wesnothPackageProgress: bytes => progress("wesnoth.data", bytes),
           wesnothPackageCache: fromCache => {
             cachedData = fromCache;
@@ -983,8 +1079,10 @@
           if (failed) return;
           const crashed = runtime || playable || overlay.dataset.stage === "ready";
           failed = true;
+          loadingWake = false;
           userDataReady = false;
           setPlayDisplay(false);
+          updateWakeLock();
           playable = false;
           displayControls.hidden = true;
           window.removeEventListener("beforeunload", confirmLeavingGame);
@@ -1050,6 +1148,8 @@
           phase("waiting-tab", "Waiting to open your saved games", "If Wesnoth is open in another tab, close it to continue here.");
           await navigator.locks.request("wesnoth-userdata", async () => {
             phase("downloading", "Loading game files", "Downloading the engine and game index…");
+            loadingWake = appleMobile;
+            updateWakeLock();
             paintProgress();
             // The host measures its own precompressed files. Self-hosts can omit the manifest.
             if (/^\/assets-[0-9a-f]{12}\/$/.test(new URL(document.baseURI).pathname)) {
@@ -1060,16 +1160,17 @@
                 }
               }).catch(() => {});
             }
-            const dataLoader = readAsset("wesnoth.data.js");
-            const engine = readAsset("wesnoth.js");
-            const compiled = readAsset("wesnoth.wasm").then(response => {
+            const scriptBytes = name => retryTransfer(name,
+              async (signal, active, finished) => (await readAsset(name, signal, active, finished)).blob());
+            const dataLoader = scriptBytes("wesnoth.data.js");
+            const engineBytes = scriptBytes("wesnoth.js");
+            const compiled = retryTransfer("wesnoth.wasm", async (signal, active, finished) => {
+              const response = await readAsset("wesnoth.wasm", signal, active, finished);
               if (response.headers.get("Content-Type").split(";")[0].trim() === "application/wasm" && WebAssembly.compileStreaming) {
                 return WebAssembly.compileStreaming(response);
               }
               return response.arrayBuffer().then(bytes => WebAssembly.compile(bytes));
             });
-            // Start consuming the engine script too, keeping execution order explicit.
-            const engineBytes = engine.then(response => response.blob());
             const fail = error => showError(formatReason(error));
             compiled.catch(fail);
             engineBytes.catch(fail);
@@ -1077,7 +1178,7 @@
               compiled.then(async module => receive(await WebAssembly.instantiate(module, imports), module)).catch(fail);
               return {};
             };
-            await runScript(await (await dataLoader).blob());
+            await runScript(await dataLoader);
             if (!failed) await runScript(await engineBytes);
             // The live engine retains a whole in-memory snapshot. Keep the lock
             // even while hidden, until a clean quit has committed the final snapshot.
