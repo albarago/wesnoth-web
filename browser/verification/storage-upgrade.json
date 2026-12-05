@@ -1,0 +1,18 @@
+{
+  "live": false,
+  "legacyUpgradeRetainsCommittedData": true,
+  "upgradedVersion": 22,
+  "waitingTabLoadedNoGameScripts": true,
+  "tabCloseHandoff": true,
+  "rendererCrashHandoff": true,
+  "reloadHandoff": true,
+  "unsupportedBrowserFailsClosed": true,
+  "failedStorageReadBlocksEngineAndWrite": true,
+  "saves": [
+    "saved-before-upgrade",
+    "saved-while-new-waited",
+    "saved-with-tab-queued",
+    "saved-before-crash",
+    "saved-after-crash"
+  ]
+}

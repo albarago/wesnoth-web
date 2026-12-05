@@ -1,0 +1,11 @@
+{
+  "mutationsDetected": 6,
+  "tests": {
+    "unit maximum HP": "detected in independently exported final state",
+    "extra per-unit attack": "detected in independently exported final state",
+    "multiplayer experience setting": "Recordings differ in rules",
+    "player side on a movement command": "Recordings differ in command_metadata",
+    "independent movement checkup": "A standalone multiplayer checkup differs within the shared sequence",
+    "missing interior checkup": "A standalone multiplayer checkup differs within the shared sequence"
+  }
+}

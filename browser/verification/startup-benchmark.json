@@ -1,0 +1,55 @@
+{
+  "completedPairs": 5,
+  "plannedPairs": 5,
+  "cold": {
+    "samples": 5,
+    "timeToFirstHumanTurnMs": {
+      "median": 168958,
+      "min": 166234,
+      "max": 204215
+    },
+    "networkWireBytes": {
+      "median": 486974191,
+      "min": 486974191,
+      "max": 486974191
+    },
+    "resourceRequests": {
+      "median": 5,
+      "min": 5,
+      "max": 5
+    }
+  },
+  "warm": {
+    "samples": 5,
+    "timeToFirstHumanTurnMs": {
+      "median": 8638,
+      "min": 5472,
+      "max": 9086
+    },
+    "networkWireBytes": {
+      "median": 740,
+      "min": 740,
+      "max": 740
+    },
+    "resourceRequests": {
+      "median": 4,
+      "min": 4,
+      "max": 4
+    }
+  },
+  "supplementalRelaunch": {
+    "turnOneMs": 17858.099999904633,
+    "networkWireBytes": 0,
+    "input": {
+      "pointer": {
+        "time": 18648.375,
+        "x": 1194,
+        "y": 716,
+        "trusted": true
+      },
+      "turnOneToPointerMs": 790.2750000953674,
+      "pointerToTurnTwoMs": 20648.125,
+      "turnTwoMs": 39296.5
+    }
+  }
+}

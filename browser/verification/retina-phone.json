@@ -1,0 +1,672 @@
+{
+  "source": "bd404f812f2bf4d854e9182386c4abce20d796c9",
+  "mode": "phone",
+  "steps": [
+    {
+      "name": "title",
+      "viewport": [
+        390,
+        844
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 3,
+        "y": 314,
+        "w": 384,
+        "h": 216
+      },
+      "colors": 2114,
+      "litFraction": 0.9921875,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 389,
+          "y": 843,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1,
+          "y": 422,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 195,
+          "y": 157,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 389,
+          "y": 422,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 195,
+          "y": 687,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "OCEAN",
+        "\u043e\u0434\u043e\u0434\u0437\u043e\u0434\u0434\u0432\u043e",
+        "BerieCMngi",
+        "esmere Forest",
+        "The Ford of Abez",
+        "Elensefar",
+        "Swamp of Dread",
+        "The",
+        "Great River",
+        "Carcyn",
+        "Gryphon Mountain",
+        "Soradoc",
+        "While finishing early gives a gold bonus, and reduces the opportunities for enemies to",
+        "kill your valuable troops, it also means you lose chances to earn your units extra",
+        "experience. When deciding whether or not to finish a scenario early, weigh these",
+        "factors against one another.",
+        "Help",
+        "- The Wesnoth Tactical Guide",
+        "Previous",
+        "Next",
+        "Version 1.18.8",
+        "Estmark Hills",
+        "BITTES",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "portrait-preferences",
+      "viewport": [
+        390,
+        844
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 3,
+        "y": 314,
+        "w": 384,
+        "h": 216
+      },
+      "colors": 1126,
+      "litFraction": 0.9926215277777778,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 389,
+          "y": 843,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1,
+          "y": 422,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 195,
+          "y": 157,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 389,
+          "y": 422,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 195,
+          "y": 687,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Scroll speed:",
+        "Skip Al moves",
+        "Accelerated speed",
+        "Acceleration factor: 2",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "While finishing \u20ac",
+        "kill your valuable",
+        "experience. Whe",
+        "factors against o",
+        "Multiplayer",
+        "Advanced",
+        "Disable automatic moves",
+        "J Turn dialog",
+        "Enable planning mode on start",
+        "Hide allies' plans by default",
+        "Interrupt move when an ally is sighted",
+        "Save replays at the end of scenarios",
+        "Delete auto-saves at the end of scenarios",
+        "Maximum auto-saves: 10",
+        "Cache",
+        "Help",
+        "Version 1.18.8",
+        "Configure the game's settings",
+        "Close",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "landscape-preferences",
+      "viewport": [
+        844,
+        390
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 78,
+        "y": 1.5,
+        "w": 688,
+        "h": 387
+      },
+      "colors": 1126,
+      "litFraction": 0.9926215277777778,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 843,
+          "y": 389,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 39,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 422,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 805,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Scroll speed:",
+        "Skip Al moves",
+        "Accelerated speed",
+        "Acceleration factor: 2",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "While finishing \u20ac",
+        "kill your valuable",
+        "experience. Whe",
+        "factors against o",
+        "Multiplayer",
+        "Advanced",
+        "Disable automatic moves",
+        "J Turn dialog",
+        "Enable planning mode on start",
+        "Hide allies' plans by default",
+        "Interrupt move when an ally is sighted",
+        "Save replays at the end of scenarios",
+        "Delete auto-saves at the end of scenarios",
+        "Maximum auto-saves: 10",
+        "Cache",
+        "Help",
+        "Version 1.18.8",
+        "Configure the game's settings",
+        "Close",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "landscape-display",
+      "viewport": [
+        844,
+        390
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 78,
+        "y": 1.5,
+        "w": 688,
+        "h": 387
+      },
+      "colors": 1144,
+      "litFraction": 0.9930555555555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 843,
+          "y": 389,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 39,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 422,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 805,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "While finishing \u20ac",
+        "kill your valuable",
+        "experience. Whe",
+        "factors against o",
+        "Multiplayer",
+        "Advanced",
+        "Help",
+        "Version 1.18.8",
+        "Window size:",
+        "384\u00d7216",
+        "Full screen",
+        "VSync",
+        "Limit FPS",
+        "Interface theme:",
+        "Default",
+        "Animate map",
+        "Animate water",
+        "Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Close",
+        "Configure the game's settings",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "landscape-title",
+      "viewport": [
+        844,
+        390
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 78,
+        "y": 1.5,
+        "w": 688,
+        "h": 387
+      },
+      "colors": 2119,
+      "litFraction": 0.9921875,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 843,
+          "y": 389,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 39,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 422,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 805,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "OCEAN",
+        "\u043e\u0434\u043e\u0434\u0437\u043e\u0434\u0434\u0432\u043e",
+        "BerieCMngi",
+        "esmere Forest",
+        "The Ford of Abez",
+        "Elensefar",
+        "Swamp of Dread",
+        "The",
+        "Great River",
+        "Carcyn",
+        "Gryphon Mountain",
+        "Soradoc",
+        "While finishing early gives a gold bonus, and reduces the opportunities for enemies to",
+        "kill your valuable troops, it also means you lose chances to earn your units extra",
+        "experience. When deciding whether or not to finish a scenario early, weigh these",
+        "factors against one another.",
+        "Help",
+        "- The Wesnoth Tactical Guide",
+        "Previous",
+        "Next",
+        "Version 1.18.8",
+        "Estmark Hills",
+        "BITTES",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "landscape-campaigns",
+      "viewport": [
+        844,
+        390
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 3,
+      "bounds": {
+        "x": 78,
+        "y": 1.5,
+        "w": 688,
+        "h": 387
+      },
+      "colors": 1060,
+      "litFraction": 0.9891493055555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 843,
+          "y": 389,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 39,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 422,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 805,
+          "y": 195,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Play a Campaign",
+        "Name",
+        "Timeline",
+        "Learn the basics of Wesnoth gameplay with a tutorial. Recommended for first-time players.",
+        "Battle Training",
+        "A Tale of Two Brothers",
+        "The South Guard",
+        "Liberty",
+        "Heir to the Throne",
+        "The Hammer of Thursagan",
+        "Modifications:",
+        "None",
+        "Combat:",
+        "Default RNG",
+        "Difficulty:",
+        "Tutorial (Beginner)",
+        "Play",
+        "Cancel",
+        "Version 1.1",
+        "English (US)"
+      ]
+    }
+  ],
+  "errors": [],
+  "browser": "159.0.8154.6",
+  "outcome": {
+    "passed": true
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "source": "2100d6baddbe1b5e2e7ddb39bc33995a52708243",
+  "engine": "webkit",
+  "states": [
+    {
+      "name": "floating",
+      "x": 0,
+      "y": 0,
+      "width": 1180,
+      "height": 820,
+      "controls": [
+        {
+          "left": 279,
+          "right": 752.28125,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 758.28125,
+          "right": 820.59375,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 826.59375,
+          "right": 901,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        }
+      ],
+      "background": "rgb(24, 31, 39)"
+    },
+    {
+      "name": "docked",
+      "x": 0,
+      "y": 0,
+      "width": 1180,
+      "height": 285,
+      "controls": [
+        {
+          "left": 279,
+          "right": 752.28125,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 758.28125,
+          "right": 820.59375,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 826.59375,
+          "right": 901,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        }
+      ],
+      "background": "rgb(24, 31, 39)"
+    },
+    {
+      "name": "docked-panned",
+      "x": 75,
+      "y": 85,
+      "width": 1000,
+      "height": 220,
+      "controls": [
+        {
+          "left": 264,
+          "right": 737.28125,
+          "top": 100,
+          "bottom": 144,
+          "height": 44
+        },
+        {
+          "left": 743.28125,
+          "right": 805.59375,
+          "top": 100,
+          "bottom": 144,
+          "height": 44
+        },
+        {
+          "left": 811.59375,
+          "right": 886,
+          "top": 100,
+          "bottom": 144,
+          "height": 44
+        }
+      ],
+      "background": "rgb(24, 31, 39)"
+    },
+    {
+      "name": "narrow",
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 230,
+      "controls": [
+        {
+          "left": 17,
+          "right": 154.28125,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 160.28125,
+          "right": 222.59375,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        },
+        {
+          "left": 228.59375,
+          "right": 303,
+          "top": 15,
+          "bottom": 59,
+          "height": 44
+        }
+      ],
+      "background": "rgb(24, 31, 39)"
+    }
+  ],
+  "passed": true
+}

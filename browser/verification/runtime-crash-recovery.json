@@ -1,0 +1,36 @@
+{
+  "source": "c8a0aaf56b8f82e9156c6066140a65d15f554643",
+  "shellOverride": false,
+  "checks": [
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "crashRecoveryButton": true,
+      "progressHidden": true,
+      "noAbortFlush": true,
+      "reloadWithoutPrompt": true,
+      "savedDataRetained": true,
+      "profileLockHandoff": true,
+      "fullscreenExited": true,
+      "wakeLockReleased": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "crashRecoveryButton": true,
+      "progressHidden": true,
+      "noAbortFlush": true,
+      "reloadWithoutPrompt": true,
+      "savedDataRetained": true,
+      "profileLockHandoff": true,
+      "fullscreenExited": true,
+      "wakeLockReleased": true
+    }
+  ],
+  "errors": [],
+  "passed": true
+}

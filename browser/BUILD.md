@@ -1,10 +1,10 @@
 # Building Wesnoth for a browser
 
-The game source for the hosted 1.18.8 build is tagged `web-1.18.8-ffc9c24c8830`. The `browser-1.18.8` branch adds the build wrapper, local relay and replay test to that source. Start from the branch to get all three.
+The `browser-1.18.8` branch contains the game source, build wrapper, local relay and [test suite](tests/README.md). The hosted build uses source commit `2100d6baddbe`.
 
 ## Build and open the game
 
-You’ll need Git, Docker with Linux containers, and Python 3. Allow Docker at least 4 GiB of memory and around 20 GiB of free disk for the SDK, dependencies and build cache. The release builder uses Linux ARM64. The first build downloads and compiles the third-party libraries. The wrapper keeps those libraries in a named Docker volume for later builds.
+You’ll need Git, Docker with Linux containers, and Python 3.11 or later. Allow Docker at least 4 GiB of memory and around 20 GiB of free disk for the SDK, dependencies and build cache. The release builder uses Linux ARM64. The first build downloads and compiles the third-party libraries. The wrapper keeps those libraries in a named Docker volume for later builds.
 
 ```sh
 git clone --depth 1 --branch browser-1.18.8 --recurse-submodules --shallow-submodules https://github.com/albarago/wesnoth-web.git
@@ -52,5 +52,5 @@ To run the relay and TLS checks, use `npm --prefix browser/relay test`. They req
 Download the `.tar.gz` and its `.sha256` file into the same directory. The verifier checks the contents against the manifest and reconstructs the Git trees, including the three embedded submodule revisions. It needs Python 3.11 or newer and temporary space for the compressed source.
 
 ```sh
-python3 browser/verify-archive.py /path/to/wesnoth-web-1.18.8-ffc9c24c8830.tar.gz
+python3 browser/verify-archive.py /path/to/wesnoth-web-1.18.8-2100d6baddbe.tar.gz
 ```

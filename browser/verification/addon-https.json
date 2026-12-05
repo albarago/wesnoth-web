@@ -1,0 +1,42 @@
+{
+  "verified_utc": "2026-12-03T04:40:18.831790+00:00",
+  "release": "wesnoth-web-1.18.8-ca293f75fef2",
+  "addon": "Ageless_Resources",
+  "version": "4.41.0",
+  "bytes": 77446932,
+  "sha256_verified_against_stock_TLS": "50551b0261e4aa3d24c8b9a5291697539513683d593276ef7efb699575286d84",
+  "archive_file_count": 12334,
+  "game_menu_checks": {
+    "webkit-ageless": {
+      "engine": {
+        "name": "WebKit",
+        "version": "27.2"
+      },
+      "responses": [
+        {
+          "path": "/relay/addons/15018/Ageless_Resources/4.41.0",
+          "status": 200,
+          "cache": "hit",
+          "bytes": 77446932
+        }
+      ],
+      "present_after_reload": "Ageless_Resources",
+      "page_errors": []
+    },
+    "webkit-fallback": {
+      "engine": {
+        "name": "WebKit",
+        "version": "27.2"
+      },
+      "responses": [
+        {
+          "path": "/relay/addons/15018/World_Conquest_Item_Pack/1.1.3",
+          "status": 503,
+          "bytes": null
+        }
+      ],
+      "present_after_reload": "World_Conquest_Item_Pack",
+      "page_errors": []
+    }
+  }
+}

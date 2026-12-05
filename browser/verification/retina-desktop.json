@@ -1,0 +1,2428 @@
+{
+  "source": "bd404f812f2bf4d854e9182386c4abce20d796c9",
+  "mode": "retina",
+  "steps": [
+    {
+      "name": "title",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 2161,
+      "litFraction": 0.9900173611111112,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "bartre",
+        "Jor Wesnoth",
+        "Glamdrol",
+        "CEAN",
+        "Wesmere Forest",
+        "The Ford of Abes",
+        "Elensefar",
+        "Swamp of Dread",
+        "The Great River",
+        "Gryphon Mountan",
+        "-Tathi",
+        "lldnl",
+        "873",
+        "You can access the Recruit and Recall commands by right-clicking on a castle tile. That",
+        "will let you choose the precise hex you put a unit in. Placing units wisely can",
+        "Weldyn",
+        "sometimes let you reach a village a turn earlier.",
+        "Help",
+        "- The Wesnoth Tactical Guide",
+        "Previous",
+        "Next",
+        "Soradoc",
+        "Version 1.18.8",
+        "estmark",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "viewport-1440x900-dpr-1",
+      "dpr": 1,
+      "presentation": [
+        1440,
+        900
+      ],
+      "backing": [
+        1440,
+        900
+      ]
+    },
+    {
+      "name": "viewport-1440x900-dpr-2",
+      "dpr": 2,
+      "presentation": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ]
+    },
+    {
+      "name": "viewport-2100x1080-dpr-2",
+      "dpr": 2,
+      "presentation": [
+        2100,
+        1080
+      ],
+      "backing": [
+        2100,
+        1080
+      ]
+    },
+    {
+      "name": "viewport-1440x900-dpr-2",
+      "dpr": 2,
+      "presentation": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ]
+    },
+    {
+      "name": "preferences",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 1467,
+      "litFraction": 0.9900173611111112,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "THE",
+        "GREAT",
+        "You can access the Recri",
+        "will let you choose the r",
+        "let you reach a village a",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Advanced",
+        "Battlle",
+        "for Wesnoth",
+        "Scroll speed:",
+        "Skip Al moves",
+        "Accelerated speed",
+        "Acceleration factor: 2",
+        "Disable automatic moves",
+        "Turn dialog",
+        "Enable planning mode on start",
+        "Hide allies' plans by default",
+        "Interrupt move when an ally is sighted",
+        "Save replays at the end of scenarios",
+        "Delete auto-saves at the end of scenarios",
+        "Maximum auto-saves: 10",
+        "Cache",
+        "Previous",
+        "Next",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "display",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 1478,
+      "litFraction": 0.9887152777777778,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "REA",
+        "You can access the Rec",
+        "will let you choose the",
+        "sometimes let you reac",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Battle",
+        "Window size:",
+        "1440x900",
+        "Full screen",
+        "v VSync",
+        "Limit FPS",
+        "Interface theme:",
+        "Default",
+        "Animate map",
+        "Animate water",
+        "Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Cheusnaf82",
+        "for Wesnoth",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Advanced",
+        "Close",
+        "Previous",
+        "Next",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "choices-after-small",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 1482,
+      "litFraction": 0.9895833333333334,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "REA",
+        "You can access the Rec",
+        "will let you choose the",
+        "sometimes let you reac",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Advanced",
+        "\u0437\u043e\u0437\u0437\u0430\u0437\u0432\u043e\u0446\u0443",
+        "Battlle",
+        "Window size:",
+        "1440\u0445900",
+        "800\u00d7540",
+        "800\u00d7600",
+        "960\u00d7540",
+        "1024x576",
+        "1024x768",
+        "1152\u00d7648",
+        "1280x720",
+        "1280\u00d7800",
+        "1366\u00d7768",
+        "1440x900",
+        "for Wesnoth",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "(4:3)",
+        "(16:9)",
+        "(16:9)",
+        "(4:3)",
+        "(16:9)",
+        "(16:9)",
+        "(8:5)",
+        "(Fit to window)",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Close",
+        "Previous",
+        "Next",
+        "\u043e\u0434\u043e",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "after-small",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1324,
+      "litFraction": 0.9908854166666666,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "You can access U",
+        "will let you choos",
+        "sometimes let ye",
+        "Advanced",
+        "Help",
+        "Nersinn 18 g",
+        "/Che",
+        "R",
+        "Window size:",
+        "800\u00d7540",
+        "Full screen",
+        "M] VSync",
+        "Limil FPS",
+        "Intertace theme:",
+        "Delaulu",
+        "M Animale map",
+        "M Animate water",
+        "Unit standing animations",
+        "M Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "V Automatic scale",
+        "i Combat damage indicators",
+        "Vi Team colorindicators",
+        "1 Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplaver",
+        "load",
+        "Export Saves",
+        "Import Saves",
+        "Add ons",
+        "Map Fdilor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "Fnglish (US)"
+      ]
+    },
+    {
+      "name": "sound-small",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1310,
+      "litFraction": 0.9913194444444444,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "You can access Uf",
+        "will let you choos",
+        "sometimes let ye",
+        "Advanced",
+        "Help",
+        "Nersinn 18 g",
+        "XChe~",
+        "-441",
+        "1ar",
+        "Sound effects",
+        "Volume:",
+        "Music",
+        "Volume:",
+        "J Pause music on focus loss",
+        "Tum bell",
+        "Volume:",
+        "User interface sounds",
+        "Volume:",
+        "LH",
+        "Close",
+        "Fullscreen",
+        "Campaians",
+        "Multiplaver",
+        "load",
+        "Export Saves",
+        "Import Saves",
+        "Add ons",
+        "Map Fdilor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "Fnglish (US)"
+      ]
+    },
+    {
+      "name": "display-small",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1344,
+      "litFraction": 0.9913194444444444,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "You can access U",
+        "will let you choos",
+        "sometimes let ye",
+        "Advanced",
+        "Help",
+        "Nersinn 18 g",
+        "/Che",
+        "R",
+        "Window size:",
+        "800\u00d7540",
+        "Full screen",
+        "M] VSync",
+        "Limil FPS",
+        "Intertace theme:",
+        "Delaulu",
+        "M Animale map",
+        "M Animate water",
+        "Unit standing animations",
+        "M Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "V Automatic scale",
+        "i Combat damage indicators",
+        "Vi Team colorindicators",
+        "1 Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplaver",
+        "load",
+        "Export Saves",
+        "Import Saves",
+        "Add ons",
+        "Map Fdilor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "Fnglish (US)"
+      ]
+    },
+    {
+      "name": "closed-before-reload",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 2150,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE GREAT",
+        "OCEA",
+        "Battle",
+        "Che",
+        "for",
+        "Wesnoth",
+        "Srump of Dn",
+        "You can access the Recruit and Recall commands by righl-clicking on a castle tile, That",
+        "will let you choose the precise hex you put a unit in. Placing units wisely can",
+        "sometimes let you reach a village a tum earlier.",
+        "Help",
+        "-The Wesnoth Tactical Guide",
+        "Previous",
+        "Next",
+        "Nersinn 18 g",
+        "Fullscreen",
+        "Campaians",
+        "Multiplaver",
+        "load",
+        "Export Saves",
+        "Import Saves",
+        "Add ons",
+        "Map Fdilor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "Fnglish (US)"
+      ]
+    },
+    {
+      "name": "fixed-after-reload",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 2106,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE GREAT",
+        "OCEA",
+        "Battle",
+        "Che",
+        "for",
+        "Wesnoth",
+        "Srump Of D:",
+        "Skelelons are resistant lo piercing, blader and cold-based atlacks but are vulnerable lo",
+        "impact, fire, and arcane attacks.",
+        "Help",
+        "- Memoirs of Gweddry, 627 YW",
+        "Previous",
+        "Next",
+        "|Version 1.188",
+        "Fullscreen",
+        "Campaiens",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "B) English (USI"
+      ]
+    },
+    {
+      "name": "preferences",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1267,
+      "litFraction": 0.9908854166666666,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE",
+        "Skelelons are re:",
+        "impact. fire, and",
+        "Help",
+        "/Version 1.18:8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "Advanced",
+        "il",
+        "/Che",
+        "R",
+        "1ari",
+        "Scroll speed:",
+        "Skip Al moves",
+        "Accelerated soeed",
+        "Acceleration faclor: 2",
+        "Disahle automatir moves",
+        "L Tum dialog",
+        "\u2022 Enable planning mode on start",
+        "Hide allies' plans by default",
+        "MInterrupt move when an ally is siehted",
+        "M Save replays at the end of scenarios",
+        "Delete auto-saves at the end of scenarios",
+        "Maximum auto-saves: 10",
+        "Cache",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Ouit",
+        "B) English (USI"
+      ]
+    },
+    {
+      "name": "display",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 320,
+        "y": 180,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1275,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1439,
+          "y": 899,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 160,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 90,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1280,
+          "y": 450,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 720,
+          "y": 810,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "THE",
+        "Skelelons are re:",
+        "impact. fire, and",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "Advanced",
+        "il",
+        "/Che",
+        "R",
+        "Window size:",
+        "800\u00d7540",
+        "hu sareen",
+        "VSynd",
+        "MLimit FPS",
+        "Interface themer",
+        "Default",
+        "M Animate map",
+        "(M Animate water",
+        "V Unit standing animations",
+        "M Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "V Automatic scale",
+        "Combal damage indicalors",
+        "Team color indicalors",
+        "Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "#) English (USI"
+      ]
+    },
+    {
+      "name": "fixed-after-browser-resize",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 283,
+        "y": 130,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1275,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1365,
+          "y": 799,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 141,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 65,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1225,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 735,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "Skelelons are re:",
+        "impact, fire, and",
+        "Advanced",
+        "Help",
+        "Version 1.18:8",
+        "Che",
+        "Window size:",
+        "800\u00d7540",
+        "WFull screen",
+        "MVSync",
+        "Limit FPS",
+        "Interlace theme:",
+        "Delault",
+        "M Animate map",
+        "Animate water",
+        "E Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combal damage indicalors",
+        "Tearn color indicalurs",
+        "_Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "( English (USI"
+      ]
+    },
+    {
+      "name": "fullscreen",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2732,
+        1600
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1366,
+        "h": 800
+      },
+      "colors": 1277,
+      "litFraction": 0.9826388888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Skeletons are resisti",
+        "impact, fire, and arc",
+        "Multiplayer",
+        "Advanced",
+        "Help",
+        "Version 1.18.8",
+        "Exit fullscreen",
+        "The browser couldn't keep the screen awake.",
+        "Che",
+        "Window size:",
+        "Pixel scale multiplier: Fit to window",
+        "1366\u00d7800",
+        "Full screen",
+        "Automatic scale",
+        "M VSync",
+        "..i rnc",
+        "Inte",
+        "Reduces tearing by synchronizing rendering with the screen",
+        "refresh rate (requires restart to take effect)",
+        "Grid overlay",
+        "M Animate map",
+        "Animate water",
+        "M Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Close",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "fullscreen-exited",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 283,
+        "y": 130,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1274,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1365,
+          "y": 799,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 141,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 65,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1225,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 735,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "Skelelons are re:",
+        "impact, fire, and",
+        "Advanced",
+        "Help",
+        "Version 1.18:8",
+        "Che",
+        "Window size:",
+        "800\u00d7540",
+        "L Full screen",
+        "MVSync",
+        "Limit FPS",
+        "Interlace theme:",
+        "Delault",
+        "M Animate map",
+        "Animate water",
+        "E Unit standling animations",
+        "Unit idle animalions",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "Toggle behween fullscreen and window mode",
+        "Combal damage indicalors",
+        "Tearn color indicalors",
+        "_Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "( English (USI"
+      ]
+    },
+    {
+      "name": "choices-larger-fixed",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2560,
+        1728
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 283,
+        "y": 130,
+        "w": 800,
+        "h": 540
+      },
+      "colors": 1271,
+      "litFraction": 0.9908854166666666,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1365,
+          "y": 799,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 141,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 65,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1225,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 735,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Mulliplayer",
+        "Skelelons are re:",
+        "impact, fire, and",
+        "Advanced",
+        "Help",
+        "Version 1.18:8",
+        "Window size:",
+        "800\u00d7540",
+        "800x540",
+        "960\u00d7540",
+        "1024\u00d7576",
+        "1024x/68",
+        "1152x(48",
+        "1280\u00d7720",
+        "1280\u00d7800",
+        "1366\u00d7800",
+        "Che",
+        "14:31",
+        "(16:9)",
+        "(16:9)",
+        "(4:3)",
+        "(16:9)",
+        "(16:91",
+        "(8:5]",
+        "(Fit to windowl",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "V Combal damage indicalors",
+        "Tearn color indicalurs",
+        "_Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "( English (USI"
+      ]
+    },
+    {
+      "name": "larger-fixed",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 43,
+        "y": 40,
+        "w": 1280,
+        "h": 720
+      },
+      "colors": 1147,
+      "litFraction": 0.9930555555555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1365,
+          "y": 799,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 21,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 20,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1345,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 780,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Skeletons are re:",
+        "impact, fire, and",
+        "Multiplayer",
+        "Advanced",
+        "Help",
+        "Version 1.18.8",
+        "Window size:",
+        "1280\u00d7/20",
+        "\u2022 Full screen",
+        "V VSync",
+        "M Limit FPS",
+        "Interface theme:",
+        "Default",
+        "V Animate map",
+        "Animate water",
+        "M Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "choices-fit",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2560,
+        1440
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 43,
+        "y": 40,
+        "w": 1280,
+        "h": 720
+      },
+      "colors": 1146,
+      "litFraction": 0.9930555555555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [
+        {
+          "x": 0,
+          "y": 0,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1365,
+          "y": 799,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 21,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 20,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 1345,
+          "y": 400,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 683,
+          "y": 780,
+          "rgb": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Skeletons are re:",
+        "impact, fire, and",
+        "Multiplayer",
+        "Advanced",
+        "Help",
+        "Version 1.18.8",
+        "Window size:",
+        "1280\u00d7/20",
+        "800\u00d7540",
+        "800\u00d7600",
+        "960\u00d7540",
+        "1024x576",
+        "1024x768",
+        "1152x648",
+        "1280\u00d7720",
+        "1280\u00d7800",
+        "1366\u00d7768",
+        "1366\u00d7800",
+        "(4:3)",
+        "(16:9)",
+        "(16:9)",
+        "(4:3)",
+        "(16:9)",
+        "(16:9)",
+        "(8:5)",
+        "(Fit to window)",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "fit",
+      "viewport": [
+        1366,
+        800
+      ],
+      "backing": [
+        2732,
+        1600
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1366,
+        "h": 800
+      },
+      "colors": 1262,
+      "litFraction": 0.9904513888888888,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Skeletons are resisti",
+        "impact, fire, and arc",
+        "Multiplayer",
+        "Advanced",
+        "Help",
+        "Version 1.18.8",
+        "Che",
+        "Window size:",
+        "1366\u00d7800",
+        "\u2022 Full screen",
+        "VSync",
+        "Limit FPS",
+        "Interface theme:",
+        "Default",
+        "Animate map",
+        "Animate water",
+        "M Unit standing animations",
+        "Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "Team color indicators",
+        "Grid overlay",
+        "Close",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "fit-shrunk",
+      "viewport": [
+        1024,
+        768
+      ],
+      "backing": [
+        2560,
+        1920
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1024,
+        "h": 768
+      },
+      "colors": 1453,
+      "litFraction": 0.9887152777777778,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "Skeletons are re:",
+        "impact, fire, and",
+        "Help",
+        "Version 1.18.8",
+        "Battle",
+        "Chee",
+        "ongaoCoageooy",
+        "Wesnoth",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Advanced",
+        "Window size:",
+        "1024x768",
+        "Full screen",
+        "] VSync",
+        "V Limit FPS",
+        "Interface theme:",
+        "Default",
+        "J Animate map",
+        "Animate water",
+        "Unit standing animations",
+        "M Unit idle animations",
+        "Frequency:",
+        "Pixel scale multiplier: Fit to window",
+        "M Automatic scale",
+        "M Combat damage indicators",
+        "M Team color indicators",
+        "\u2022 Grid overlay",
+        "Close",
+        "Previous",
+        "Next",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements |",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "sound-fit-shrunk",
+      "viewport": [
+        1024,
+        768
+      ],
+      "backing": [
+        2560,
+        1920
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1024,
+        "h": 768
+      },
+      "colors": 1430,
+      "litFraction": 0.9891493055555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "GREAT",
+        "Skeletons are re:",
+        "impact, fire, and",
+        "Help",
+        "Version 1.18.8",
+        "Battle",
+        "-Che-",
+        "aoonocooguoooto",
+        "Wesnoth",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Soundeffects",
+        "Volume:",
+        "Music",
+        "Volume:",
+        "Pause music on focus loss",
+        "Turn bell",
+        "Volume:",
+        "User interface sounds",
+        "Volume:",
+        "Sound",
+        "Multiplayer",
+        "Advanced",
+        "Close",
+        "Previous",
+        "Next",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements |",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "display-fit-shrunk",
+      "viewport": [
+        1024,
+        768
+      ],
+      "backing": [
+        2560,
+        1920
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1024,
+        "h": 768
+      },
+      "colors": 1475,
+      "litFraction": 0.9887152777777778,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "Skeletons are re:",
+        "impact, fire, and",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Advanced",
+        "Battle",
+        "Window size:",
+        "1024x768",
+        "Full screen",
+        "] VSync",
+        "V Limit FPS",
+        "Interface theme:",
+        "Default",
+        "J Animate map",
+        "Animate water",
+        "Unit standing animations",
+        "M Unit idle animations",
+        "Frequency:",
+        "Chee",
+        "ongaoCoageooy",
+        "Wesnoth",
+        "Pixel scale multiplier: Fit to window",
+        "M Automatic scale",
+        "M Combat damage indicators",
+        "M Team color indicators",
+        "\u2022 Grid overlay",
+        "Close",
+        "Previous",
+        "Next",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements |",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "fit-restored",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 1486,
+      "litFraction": 0.9891493055555556,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "REA",
+        "Skeletons are resistant",
+        "impact, fire, and arcane",
+        "Help",
+        "Version 1.18.8",
+        "Preferences",
+        "General",
+        "Hotkeys",
+        "Display",
+        "Sound",
+        "Multiplayer",
+        "Battle",
+        "Window size:",
+        "1440x900",
+        "Full screen",
+        "MVSync",
+        "Limit FPS",
+        "Interface theme:",
+        "Default",
+        "M Animate map",
+        "V Animate water",
+        "Unit standing animations",
+        "V] Unit idle animations",
+        "Frequency:",
+        "Cheusnaf82",
+        "for Wesnoth",
+        "Pixel scale multiplier: Fit to window",
+        "Automatic scale",
+        "Combat damage indicators",
+        "| Team color indicators",
+        "Grid overlay",
+        "Advanced",
+        "Close",
+        "Previous",
+        "Nexi",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "title-after-changes",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 2138,
+      "litFraction": 0.9900173611111112,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "IHE",
+        "GREAT",
+        "\u0437\u0437\u0432\u043e\u0442\u0437\u043e\u0434\u0430\u0434\u0431\u043d\u0456",
+        "bartre",
+        "Jor Wesnoth",
+        "Glamdrol",
+        "CEAN",
+        "Wesmere Forest",
+        "The Ford of Abes",
+        "Elensefar",
+        "Swamp of Dread",
+        "The Great River",
+        "Gryphon Mountain",
+        "-Tathi",
+        "Aldnil",
+        "Soradoc",
+        "Skeletons are resistant to piercing, bladed and cold-based attacks but are vulnerable to",
+        "impact, fire, and arcane attacks.",
+        "Weldyn",
+        "Help",
+        "latus 2Clis",
+        "- Memoirs of Gweddry, 627YW",
+        "Previous",
+        "Next",
+        "Version 1.18.8",
+        "Estmark Hills",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "campaigns-after-changes",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        2880,
+        1800
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 1397,
+      "litFraction": 0.9800347222222222,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "Fullscreen",
+        "\u2022bafoc",
+        "Play a Campaign",
+        "Name",
+        "Timeline",
+        "Learn the basics of Wesnoth gameplay with a tutorial. Recommended for first-time players.",
+        "Battle Training",
+        "A Tale of Two Brothers",
+        "gns",
+        "ayer",
+        "The South Guard",
+        "Liberty",
+        "Heir to the Throne",
+        "Skelet",
+        "impac",
+        "The Hammer of Thursagan",
+        "Modifications:",
+        "Decrent into Darkness",
+        "None",
+        "aves",
+        "aves",
+        "ns",
+        "litor",
+        "nces",
+        "nents",
+        "nity",
+        "ts",
+        "Combat:",
+        "Default RNG",
+        "Difficulty:",
+        "Tutorial (Beginner)",
+        "Play",
+        "Cancel",
+        "Version 1.18.8",
+        "English (US)"
+      ]
+    },
+    {
+      "name": "retina-disabled",
+      "viewport": [
+        1440,
+        900
+      ],
+      "backing": [
+        1440,
+        900
+      ],
+      "dpr": 2,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 900
+      },
+      "colors": 2188,
+      "litFraction": 0.9900173611111112,
+      "background": "rgb(0, 0, 0)",
+      "outerPixels": [],
+      "labels": [
+        "THE",
+        "battre",
+        "for Wesnoth.",
+        "GREAT",
+        "Glamdrol",
+        "OCEAN",
+        "Wesmere Forest",
+        "The Ford of Abcs",
+        "Elensefar",
+        "Swamp of Dread",
+        "The Great River",
+        "Gryphon Mountain",
+        "-Tathi",
+        "Aldnl",
+        "The Slow ability is extremely powerful because it has such wide-ranging effects. Enemy",
+        "undead get half the normal benefit from their Drain ability, the damage bonus from Weldyn",
+        "Charge or Backstab is cancelled, and the Berserk ability is weakened. Fast foes struggle to",
+        "escape; slow enemies are almost immobilized, and your own units suffer less retaliation",
+        "damage, so it's quicker to heal them.",
+        "Help",
+        "- The Scroll of Chantal, 516YW",
+        "Previous",
+        "Next",
+        "Soradoc",
+        "Version 1.18.8",
+        "Estmark Hi",
+        "Fullscreen",
+        "Campaigns",
+        "Multiplayer",
+        "Load",
+        "Export Saves",
+        "Import Saves",
+        "Add-ons",
+        "Map Editor",
+        "Preferences",
+        "Achievements",
+        "Community",
+        "Credits",
+        "Quit",
+        "English (US)"
+      ]
+    }
+  ],
+  "errors": [],
+  "browser": "159.0.8154.6",
+  "outcome": {
+    "passed": true
+  }
+}

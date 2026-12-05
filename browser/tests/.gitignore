@@ -1,0 +1,7 @@
+/compat/evidence/
+/compat/preferences-qa/.ocr-bin
+/compat/preferences-qa/.ocr.swift
+/compat/preferences-qa/runs/
+/preview/bench-*.json
+/preview/*.png
+/preview/title-loader-results/

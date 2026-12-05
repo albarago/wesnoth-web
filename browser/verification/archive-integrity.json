@@ -1,0 +1,12 @@
+{
+  "archive": "wesnoth-web-1.18.8-2100d6baddbe.tar.gz",
+  "sha256": "36dbb2f6593c6eae70737f1c30c85aaf96f24736887e7120c7b0b93a039461c9",
+  "verified_files": 389,
+  "verified_source_tree": "b5eab2fa3b244a9539a6e4f92d6571c375dad8ad",
+  "source_commit": "2100d6baddbe1b5e2e7ddb39bc33995a52708243",
+  "embedded_submodules": {
+    "src/modules/lua": "1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3",
+    "src/modules/mariadbpp": "badb1352e7c895e4761b14333aad9f5cb703f8a8",
+    "src/modules/mariadbpp/external/cmake-modules": "37d3b348f3ef80e78ab36380af1c640d8b39a8dc"
+  }
+}

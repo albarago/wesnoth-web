@@ -1,0 +1,19 @@
+{
+  "source": "2100d6baddbe1b5e2e7ddb39bc33995a52708243",
+  "engine": "chromium",
+  "pinned": true,
+  "requests": {
+    "/": 2,
+    "/wesnoth.data.js": 1,
+    "/wesnoth.js": 1,
+    "/wesnoth.wasm": 2,
+    "/wesnoth.data": 2,
+    "/wesnoth-icon.png": 1
+  },
+  "resumedAt": 2097152,
+  "icon": [
+    512,
+    512
+  ],
+  "errors": []
+}

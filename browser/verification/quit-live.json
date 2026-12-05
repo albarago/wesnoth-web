@@ -1,0 +1,6 @@
+{
+  "release": "wesnoth-web-1.18.8-59686c79955f",
+  "passed": true,
+  "finishedUTC": "2026-12-02T04:00:02.467070+00:00",
+  "action": "removed self from LaunchAgents"
+}

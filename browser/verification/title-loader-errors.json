@@ -1,0 +1,14 @@
+{
+  "webkit": {
+    "stage": "ready",
+    "isolated": true,
+    "bytes": "486959475",
+    "message": "Preparing the game menu\u2026",
+    "pageErrors": []
+  },
+  "truncatedWasm": "WebAssembly compilation aborted: Network error: Failed to read from a ReadableStream.",
+  "unavailableData": {
+    "message": "503: http://127.0.0.1:8040/wesnoth.data",
+    "requests": 1
+  }
+}

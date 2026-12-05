@@ -23,4 +23,18 @@ docker run --rm --cpus=6 --memory=4g --memory-swap=5g \
     -e WESNOTH_PARALLEL_JOBS=2 -e CMAKE_BUILD_PARALLEL_LEVEL=2 -e VCPKG_MAX_CONCURRENCY=2 \
     -e MAKEFLAGS=-j2 -e BINARYEN_CORES=2 -e EMCC_CORES=2 -e CARGO_BUILD_JOBS=2 \
     "$image"
+python3 - "$out" "$(git -C "$root" rev-parse HEAD)" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+site = Path(sys.argv[1])
+(site / 'build-manifest.json').write_text(json.dumps({'source_commit': sys.argv[2]}) + '\n')
+names = ('index.html', 'wesnoth.js', 'wesnoth.wasm')
+with (site / 'SHA256SUMS').open('w') as checksums:
+    for name in names:
+        with (site / name).open('rb') as asset:
+            checksums.write(f"{hashlib.file_digest(asset, 'sha256').hexdigest()}  {name}\n")
+PYTHON
 printf 'Built %s\n' "$out"
