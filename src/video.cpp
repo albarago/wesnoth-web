@@ -52,17 +52,12 @@
 // canvas themselves.
 EM_JS(void, wesnoth_web_viewport_init, (), {
 	if (Module.wesnothViewport) return;
-	var vp = Module.wesnothViewport = { dirty: true, pending: false };
+	var vp = Module.wesnothViewport = { dirty: true, pending: false, density: window.devicePixelRatio };
 	var mark = function() { vp.dirty = true; };
 	var settle = function() { vp.pending = false; vp.dirty = true; vp.fullscreenChanged = true; };
 	window.addEventListener("resize", mark);
 	window.addEventListener("orientationchange", mark);
 	if (window.visualViewport) window.visualViewport.addEventListener("resize", mark);
-	function watchDensity() {
-		var query = window.matchMedia("(resolution: " + window.devicePixelRatio + "dppx)");
-		query.addEventListener("change", function() { mark(); watchDensity(); }, { once: true });
-	}
-	watchDensity();
 	if (screen.orientation && screen.orientation.addEventListener) {
 		screen.orientation.addEventListener("change", mark);
 	}
@@ -72,8 +67,9 @@ EM_JS(void, wesnoth_web_viewport_init, (), {
 
 EM_JS(int, wesnoth_web_viewport_take_dirty, (), {
 	var vp = Module.wesnothViewport;
-	if (!vp || !vp.dirty) return 0;
+	if (!vp || (!vp.dirty && vp.density === window.devicePixelRatio)) return 0;
 	vp.dirty = false;
+	vp.density = window.devicePixelRatio;
 	return 1;
 });
 
