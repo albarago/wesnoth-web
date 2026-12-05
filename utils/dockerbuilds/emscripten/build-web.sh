@@ -57,6 +57,8 @@ em_flags=(
     "-fwasm-exceptions"
 )
 em_link_flags=()
+# Give SDL an integer backing scale without replacing the browser's devicePixelRatio.
+em_link_flags+=("-Wl,--wrap=emscripten_get_device_pixel_ratio")
 pthreads_cmake=OFF
 
 if [[ "$use_pthreads" == "1" && "$vcpkg_target_triplet" == "wasm32-emscripten" ]]; then
@@ -393,5 +395,6 @@ else
     cp -f "${web_asset_dir}/index.html" "${output_dir}/index.html"
 fi
 cp -f "${web_asset_dir}/serve_coi.py" "${output_dir}/serve_coi.py"
+cp -f "${source_dir}/packaging/icons/hicolor/512x512/apps/wesnoth-icon.png" "${output_dir}/wesnoth-icon.png"
 
 echo "Done. Artifacts in: $output_dir"

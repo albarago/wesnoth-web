@@ -237,7 +237,11 @@ void mp_lobby::update_gamelist()
 	gamelistbox_->clear();
 	gamelist_id_at_row_.clear();
 
+	// A reopened lobby can still contain pending deletions after installing add-ons.
+	// Finish the model cleanup before rebuilding rows so the visibility mask and
+	// listbox describe the same games.
 	const auto finish_state_sync = lobby_info_.begin_state_sync();
+	finish_state_sync();
 
 	int select_row = -1;
 	for(unsigned i = 0; i < lobby_info_.games().size(); ++i) {
@@ -261,7 +265,6 @@ void mp_lobby::update_gamelist()
 	update_selected_game();
 	gamelist_dirty_ = false;
 	last_lobby_update_ = SDL_GetTicks();
-	finish_state_sync();
 	update_visible_games();
 }
 

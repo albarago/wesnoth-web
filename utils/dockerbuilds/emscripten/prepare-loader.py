@@ -52,24 +52,10 @@ def prepare_loader(source):
       const acquiring = acquirePackage();
       acquiring.catch(error => Module['wesnothLoadError']?.(error));
 ''' + fs_setup)
-    replace_once('await fetch(packageName);', "await fetch(packageName, {signal: Module['wesnothPackageSignal']});")
-    # Stock file_packager buffers every incoming chunk, then copies another full
-    # archive into a contiguous array. Size is known even for compressed HTTP.
-    a = source.index('        const chunks = [];')
-    b = source.index('        return packageData.buffer;', a)
-    replace_once(source[a:b], '''        const packageData = new Uint8Array(packageSize);
-        const reader = response.body.getReader();
-        let loaded = 0;
-        for (;;) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          if (value.length > packageSize - loaded) throw new Error('Unexpected game data size');
-          packageData.set(value, loaded);
-          loaded += value.length;
-          Module['wesnothPackageProgress']?.(loaded, packageSize);
-        }
-        if (loaded !== packageSize) throw new Error('Game data download was interrupted');
-''')
+    # The browser shell handles streaming into a single buffer, progress and retries.
+    a = source.index("        if (!Module['dataFileDownloads'])", source.index('      async function fetchRemotePackage('))
+    b = source.index('\n      }', a)
+    replace_once(source[a:b], "        return Module['wesnothReadPackage'](packageName, packageSize);")
     # Handle broken/incomplete cache chunks by falling back to the network once.
     replace_once('              var getRequest = packages.get(', '              const index = chunkId;\n              var getRequest = packages.get(')
     replace_once('                  chunks.push(event.target.result);', '                  chunks[index] = event.target.result;')

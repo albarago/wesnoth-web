@@ -7,6 +7,9 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Wesnoth" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/wesnoth-icon.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/wesnoth-icon.png" />
     <title>The Battle for Wesnoth - Web</title>
     <style>
       html,
@@ -67,8 +70,8 @@
         /* The engine owns the backing-store size (canvas.width/height); this
          page only presents it: centered on black, scaled down uniformly by
          presentCanvas() when it is larger than the viewport. SDL maps
-         pointer coordinates from the displayed CSS size to the backing
-         store itself, so no other coordinate conversion happens here. */
+         pointer coordinates from the displayed CSS size to the logical
+         game surface, so no other coordinate conversion happens here. */
       }
 
       /* Stock title map, wood background and layered title logo, embedded for the first paint. */
@@ -144,6 +147,8 @@
         line-height: 1.45;
       }
       #loading-phase { overflow-wrap: anywhere; }
+      #loading-transfer { font-variant-numeric: tabular-nums; }
+      #loading-transfer span { white-space: nowrap; }
       #loading-amount { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
       #loading-credits, #session-action, #loading-credits-dialog button {
         min-width: 95px;
@@ -184,6 +189,63 @@
       .credits-body summary { cursor: pointer; padding: 10px 2px; color: #f3dca7; }
       .credits-body ul { margin: 0 0 14px; padding-left: 24px; }
       .credits-body li { padding-block: 1px; }
+      body:has(#touch-text-editor[open]) { touch-action: auto; }
+      #touch-text-editor {
+        position: fixed;
+        inset: auto;
+        top: calc(var(--editor-top, 0px) + max(6px, env(safe-area-inset-top)));
+        left: calc(var(--editor-left, 0px) + var(--editor-width, 100vw) / 2);
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        width: min(40rem, calc(var(--editor-width, 100vw) - 16px
+          - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        max-height: calc(var(--editor-height, 100dvh) - max(6px, env(safe-area-inset-top)) - 6px);
+        margin: 0;
+        padding: 8px;
+        overflow: auto;
+        color-scheme: dark;
+        color: #fff5db;
+        background: #181f27;
+        border: 1px solid #d4b57c;
+        border-radius: 8px;
+        box-shadow: 0 6px 24px #000b;
+        font: 17px system-ui, sans-serif;
+      }
+      #touch-text-editor[open] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 6px;
+      }
+      #touch-text-editor::backdrop { background: #080c14a6; }
+      #touch-text-field {
+        box-sizing: border-box;
+        min-width: 0;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 10px;
+        border: 1px solid #a59270;
+        border-radius: 5px;
+        background: #10151c;
+        color: inherit;
+        font: inherit;
+      }
+      textarea#touch-text-field { grid-column: 1 / -1; resize: vertical; }
+      #touch-text-editor:has(textarea) button:first-of-type { grid-column: 2; }
+      #touch-text-editor button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 4px 10px;
+        border: 1px solid #a59270;
+        border-radius: 5px;
+        background: #283039;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #touch-text-editor button:first-of-type { background: #20505e; }
+      #touch-text-editor :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
       @media (max-aspect-ratio: 4/5) {
         .loading-table { width: 100%; height: 100%; background-size: auto 100%; padding: 9vh 10px 8vh; }
         #loading-logo { width: min(91%, 390px); }
@@ -215,7 +277,11 @@
           <div id="loading-bar-track" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100">
             <div id="loading-bar-fill"></div>
           </div>
-          <div class="loading-status"><span id="loading-phase" role="status">Initializing…</span><span id="loading-amount"></span></div>
+          <div class="loading-status">
+            <span id="loading-phase" role="status">Initializing…</span>
+            <span id="loading-transfer" hidden><span id="loading-bytes"></span> <span id="loading-rate" title="Estimated download speed"></span></span>
+            <span id="loading-amount"></span>
+          </div>
           <button id="session-action" type="button" hidden>Reload game</button>
         </section>
         <button id="loading-credits" type="button" aria-haspopup="dialog" aria-controls="loading-credits-dialog">Credits</button>
@@ -327,15 +393,6 @@
 
     <script>
       (() => {
-        try {
-          Object.defineProperty(window, "devicePixelRatio", {
-            value: 1,
-            configurable: true,
-          });
-        } catch (_err) {
-          // Ignore if browser prevents overriding.
-        }
-
         // Force preserveDrawingBuffer on all WebGL contexts (needed for
         // Playwright screenshots and pixel probes).
         const _origGetContext = HTMLCanvasElement.prototype.getContext;
@@ -364,7 +421,7 @@
         }
 
         // ── Canvas presentation (letterbox + fit-down) ───────────────
-        // Never touches canvas.width/height (the engine's logical surface);
+        // Never touches canvas.width/height (the engine's drawable size);
         // only the displayed CSS size. The engine publishes the size the
         // user should see in Module.wesnothPresentSize (e.g. 800x540 for a
         // manual mode backed by a 1280x864 surface). Until then, or while a
@@ -419,7 +476,7 @@
         const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
         const fullscreenRequest = () => document.fullscreenEnabled ? document.documentElement.requestFullscreen :
           document.webkitFullscreenEnabled ? document.documentElement.webkitRequestFullscreen : null;
-        let playMode = false, wakeLock = null, wakePending = false, wakeFailed = false;
+        let playMode = false, loadingWake = false, wakeLock = null, wakePending = false, wakeFailed = false;
         let fullscreenPending = false, fallback = false, wasFullscreen = false, suspended = false;
         let playable = false;
 
@@ -439,8 +496,11 @@
           displayStatus.hidden = !notes.length;
         }
 
+        const wantsWakeLock = () => (loadingWake || (playMode && playable)) &&
+          !suspended && document.visibilityState === "visible";
+
         async function updateWakeLock() {
-          if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+          if (!wantsWakeLock()) {
             const previous = wakeLock;
             wakeLock = null;
             if (previous) await previous.release().catch(() => {});
@@ -448,8 +508,9 @@
             wakePending = true;
             wakeFailed = false;
             try {
+              if (!navigator.wakeLock) return;
               const acquired = await navigator.wakeLock.request("screen");
-              if (!playMode || !playable || suspended || document.visibilityState !== "visible") {
+              if (!wantsWakeLock()) {
                 await acquired.release();
               } else {
                 wakeLock = acquired;
@@ -534,35 +595,106 @@
         const sizes = /* build:asset-sizes */ null;
         const received = new Map();
         const total = sizes && Object.values(sizes).reduce((a, b) => a + b, 0);
+        const encodings = new Map();
+        const transferEl = document.getElementById("loading-transfer");
+        const bytesEl = document.getElementById("loading-bytes");
+        const rateEl = document.getElementById("loading-rate");
+        const wireSizes = new Map();
+        const samples = [];
+        let wireTotal = 0;
+        let meterTimer = 0;
+        let brotliSizes;
+        let downloadDetail = "Downloading game assets…";
         let frame = 0;
         let cachedData = false;
         let legacyTab = false;
         let failed = false;
         let ending = false;
         const transfer = new AbortController();
+        const reconnecting = new Set();
 
         function phase(stage, heading, detail) {
           if (failed || ending || overlay.dataset.stage === "ready") return;
           overlay.dataset.stage = stage;
           if (messageEl.textContent !== heading) messageEl.textContent = heading;
           if (phaseEl.textContent !== detail) phaseEl.textContent = detail;
+          if (stage === "downloading" && wireTotal && !cachedData && !reconnecting.size) {
+            if (!meterTimer) {
+              phaseEl.hidden = true;
+              transferEl.hidden = false;
+              sampleTransfer();
+              meterTimer = setInterval(sampleTransfer, 500);
+            }
+          } else {
+            stopMeter();
+          }
+        }
+
+        const decimal = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
+        const mb = value => decimal.format(value / 1e6);
+
+        function stopMeter() {
+          clearInterval(meterTimer);
+          meterTimer = 0;
+          samples.length = 0;
+          transferEl.hidden = true;
+          phaseEl.hidden = false;
+          rateEl.textContent = "";
+        }
+
+        function sampleTransfer() {
+          // Fetch streams contain decoded bytes. Weight each file by its own
+          // negotiated size to estimate payload bytes while downloads overlap.
+          let bytes = 0;
+          for (const [name, length] of wireSizes) {
+            bytes += ((received.get(name) || 0) / sizes[name]) * length;
+          }
+          bytesEl.textContent = `${mb(bytes)} / ${mb(wireTotal)} MB`;
+          const time = performance.now();
+          if (samples.length && samples.at(-1).bytes > bytes) samples.length = 0;
+          samples.push({time, bytes});
+          while (samples.length > 1 && samples[1].time <= time - 3000) samples.shift();
+          const elapsed = time - samples[0].time;
+          if (elapsed >= 500) {
+            const kbps = 8 * (bytes - samples[0].bytes) / elapsed;
+            rateEl.textContent = kbps >= 1000 ? `· ${decimal.format(kbps / 1000)} Mb/s` : `· ${Math.round(kbps)} kb/s`;
+          }
+        }
+
+        function updateDownloadDetail() {
+          if (!sizes) return;
+          let downloadBytes = 0;
+          for (const [name, raw] of Object.entries(sizes)) {
+            const encoding = encodings.get(name);
+            const length = encoding === "identity" ? raw : encoding === "br" ? brotliSizes?.[name] : undefined;
+            if (!Number.isSafeInteger(length) || length <= 0) return;
+            wireSizes.set(name, length);
+            downloadBytes += length;
+          }
+          wireTotal = downloadBytes;
+          downloadDetail = `First download · ${mb(downloadBytes)} MB`;
+          if (!cachedData && overlay.dataset.stage === "downloading") phase("downloading", "Loading game files", downloadDetail);
+        }
+
+        function assetEncoding(name, encoding) {
+          encodings.set(name, encoding || "identity");
+          updateDownloadDetail();
         }
 
         function paintProgress() {
           frame = 0;
           if (failed || ending || overlay.dataset.stage === "ready") return;
           const bytes = [...received.values()].reduce((a, b) => a + b, 0);
-          const mb = value => (value / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1});
           if (total) {
             const percent = Math.min(100, Math.floor(100 * bytes / total));
             track.setAttribute("aria-valuemax", total);
             track.setAttribute("aria-valuenow", bytes);
             barFill.style.width = `${100 * bytes / total}%`;
-            amount.textContent = `${mb(bytes)} / ${mb(total)} MB · ${percent}%`;
+            amount.textContent = `${percent}% loaded`;
             track.setAttribute("aria-valuetext", amount.textContent);
             if (bytes === total && !legacyTab) phase("starting", "Opening Wesnoth", "Preparing the game menu…");
           } else {
-            amount.textContent = `${mb(bytes)} MB`;
+            amount.textContent = `${mb(bytes)} MB loaded`;
           }
         }
 
@@ -574,33 +706,112 @@
         function dismissOverlay() {
           if (failed || ending || overlay.dataset.stage === "ready") return;
           paintProgress();
+          stopMeter();
           overlay.dataset.stage = "ready";
           overlay.style.display = "none";
+          loadingWake = false;
           playable = true;
           displayControls.hidden = false;
           if (standalone) setPlayDisplay(true);
-          else renderDisplayControls();
+          else updateWakeLock();
           window.addEventListener("beforeunload", confirmLeavingGame);
           if (!document.getElementById("loading-credits-dialog")?.open) canvas.focus();
         }
 
         const formatReason = reason => String(reason?.message || reason);
 
-        // Scripts and Wasm fetch in parallel after admission and the profile lock.
-        // The data script runs first to install its filesystem preRun dependency.
-        async function readAsset(name) {
-          const response = await fetch(name, {signal: transfer.signal});
+        function waitForConnection(delay = 0) {
+          return new Promise((resolve, reject) => {
+            const events = [[document, "visibilitychange"], [window, "online"], [window, "offline"],
+              [window, "pageshow"], [window, "pagehide"]];
+            let timer;
+            function cleanup() {
+              clearTimeout(timer);
+              for (const [target, event] of events) target.removeEventListener(event, check);
+              transfer.signal.removeEventListener("abort", abort);
+            }
+            function abort() { cleanup(); reject(transfer.signal.reason); }
+            function check() {
+              clearTimeout(timer);
+              if (suspended || document.hidden || !navigator.onLine) return;
+              timer = setTimeout(() => { cleanup(); resolve(); }, delay);
+            }
+            if (transfer.signal.aborted) return abort();
+            transfer.signal.addEventListener("abort", abort, {once:true});
+            for (const [target, event] of events) target.addEventListener(event, check);
+            check();
+          });
+        }
+
+        class InterruptedDownload extends Error {}
+
+        async function retryTransfer(name, consume, {admission = false, keepProgress = false} = {}) {
+          for (let attempt = 0; ; attempt++) {
+            if (attempt || !navigator.onLine) {
+              reconnecting.add(name);
+              phase(admission ? "admission" : "downloading", "Reconnecting…", "Wesnoth retries when this page is visible and back online.");
+              await waitForConnection(500 * attempt);
+              reconnecting.delete(name);
+            }
+            transfer.signal.throwIfAborted();
+            const controller = new AbortController();
+            const abort = () => controller.abort(transfer.signal.reason);
+            transfer.signal.addEventListener("abort", abort, {once:true});
+            let activity = Date.now();
+            const active = () => { activity = Date.now(); };
+            const timer = setInterval(() => {
+              if (!document.hidden && !suspended && Date.now() - activity >= 25000) {
+                controller.abort(new InterruptedDownload(`${name} stopped downloading`));
+              }
+            }, 1000);
+            try {
+              if (admission) {
+                phase("admission", "Opening Wesnoth", "Connecting to the game server…");
+              } else if (!reconnecting.size && !legacyTab) {
+                phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
+              }
+              const result = await consume(controller.signal, active, () => clearInterval(timer));
+              log(`${name} ready after ${attempt + 1} attempt(s)`);
+              return result;
+            } catch (error) {
+              if (transfer.signal.aborted) throw error;
+              if (!(error instanceof InterruptedDownload || error instanceof TypeError || controller.signal.aborted)) throw error;
+              if (attempt >= 3) throw new Error(`Connection interrupted while loading ${name}. Reload game to try again.`);
+              log(`${name} interrupted: ${formatReason(error)}`);
+              if (!admission && !keepProgress) progress(name, 0);
+            } finally {
+              clearInterval(timer);
+              transfer.signal.removeEventListener("abort", abort);
+              controller.abort();
+            }
+          }
+        }
+
+        function checkDownload(name, response) {
+          if (response.status === 408 || response.status === 429 || response.status >= 500) {
+            throw new InterruptedDownload(`${name} returned HTTP ${response.status}`);
+          }
           if (!response.ok) throw Error(`${name} returned HTTP ${response.status}`);
+        }
+
+        async function readAsset(name, signal, active, finished) {
+          const response = await fetch(name, {signal});
+          checkDownload(name, response);
+          active();
+          assetEncoding(name, response.headers.get("Content-Encoding"));
           const reader = response.body.getReader();
+          let count = 0;
           const stream = new ReadableStream({
             async pull(controller) {
               const {value, done} = await reader.read();
+              active();
               if (done) {
-                if (sizes && (received.get(name) || 0) !== sizes[name]) throw Error(`Incomplete ${name}. Reload to try again.`);
+                if (sizes && count !== sizes[name]) throw new InterruptedDownload(`Incomplete ${name}`);
+                finished();
                 controller.close();
                 return;
               }
-              const count = (received.get(name) || 0) + value.byteLength;
+              count += value.byteLength;
               if (sizes && count > sizes[name]) throw Error(`Unexpected size for ${name}. Reload to try again.`);
               progress(name, count);
               controller.enqueue(value);
@@ -608,6 +819,67 @@
             cancel(reason) { return reader.cancel(reason); },
           });
           return new Response(stream, {headers: {"Content-Type": response.headers.get("Content-Type") || "application/octet-stream"}});
+        }
+
+        async function readPackage(url, packageSize) {
+          const name = "wesnoth.data";
+          const data = new Uint8Array(packageSize);
+          const address = new URL(url, document.baseURI);
+          const pinned = address.origin === location.origin &&
+            /^\/assets-[0-9a-f]{12}\/wesnoth\.data$/.test(address.pathname);
+          let offset = 0;
+          let validator;
+          return retryTransfer("wesnoth.data", async (signal, active, finished) => {
+            // Range requests use the identity representation. A release-pinned
+            // URL identifies the same decoded bytes even after Brotli.
+            let response;
+            let resumed = false;
+            if (offset > 0 && offset < packageSize && (validator || pinned)) {
+              const headers = {Range: `bytes=${offset}-`};
+              if (validator) headers["If-Range"] = validator;
+              const partial = await fetch(address, {signal, headers});
+              const encoding = partial.headers.get("Content-Encoding");
+              if (partial.status === 206 &&
+                  (!encoding || encoding === "identity") &&
+                  partial.headers.get("Content-Range") === `bytes ${offset}-${packageSize - 1}/${packageSize}` &&
+                  (!validator || partial.headers.get("ETag") === validator)) {
+                log(`${name} resuming at byte ${offset}`);
+                response = partial;
+                resumed = true;
+              } else if (partial.status === 200) {
+                response = partial;
+              } else {
+                if (partial.status >= 500 || partial.status === 408 || partial.status === 429) checkDownload(name, partial);
+                await partial.body?.cancel();
+              }
+            }
+            response ??= await fetch(address, {signal});
+            checkDownload(name, response);
+            if (response.status === 200) {
+              offset = 0;
+              progress(name, 0);
+            } else if (!resumed) {
+              throw Error(`Unexpected partial response for ${name}`);
+            }
+            active();
+            const encoding = response.headers.get("Content-Encoding");
+            const etag = response.headers.get("ETag");
+            validator = (!encoding || encoding === "identity") && etag?.startsWith('"') ? etag : undefined;
+            assetEncoding(name, encoding);
+            const reader = response.body.getReader();
+            for (;;) {
+              const {value, done} = await reader.read();
+              active();
+              if (done) break;
+              if (value.byteLength > packageSize - offset) throw Error(`Unexpected size for ${name}`);
+              data.set(value, offset);
+              offset += value.byteLength;
+              progress(name, offset);
+            }
+            if (offset !== packageSize) throw new InterruptedDownload("Incomplete game data");
+            finished();
+            return data.buffer;
+          }, {keepProgress: true});
         }
 
         async function runScript(blob) {
@@ -750,7 +1022,7 @@
         }
         action.addEventListener("click", () => {
           if (overlay.dataset.stage === "save-error") finishSession();
-          else if (overlay.dataset.stage === "stopped") location.reload();
+          else if (["stopped", "error", "crashed"].includes(overlay.dataset.stage)) location.reload();
         });
         for (const event of ["keydown", "keyup", "keypress"]) {
           action.addEventListener(event, e => e.stopPropagation());
@@ -762,11 +1034,11 @@
           wesnothPlayable: dismissOverlay,
           wesnothSetPlayDisplay: setPlayDisplay,
           wesnothLoadError: error => showError(formatReason(error)),
-          wesnothPackageSignal: transfer.signal,
+          wesnothReadPackage: readPackage,
           wesnothPackageProgress: bytes => progress("wesnoth.data", bytes),
           wesnothPackageCache: fromCache => {
             cachedData = fromCache;
-            if (!legacyTab) phase("downloading", "Loading game files", fromCache ? "Reading saved game assets…" : "Downloading game assets…");
+            if (!legacyTab) phase("downloading", "Loading game files", fromCache ? "Reading saved game assets…" : downloadDetail);
           },
           arguments: [
             "--no-log-to-file",
@@ -779,7 +1051,6 @@
           wsProxyUrl: location.origin === "http://127.0.0.1:8040"
             ? "ws://127.0.0.1:8041"
             : `wss://${location.host}/relay`,
-          ENV: { SDL_VIDEO_HIGHDPI_DISABLED: "1" },
           async loadLanguage(locale, root) {
             try {
               if (!/^[A-Za-z0-9_@]+$/.test(locale)) throw Error('Invalid locale');
@@ -834,7 +1105,7 @@
                 userDataReady = true;
                 if (legacyTab) {
                   legacyTab = false;
-                  phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : "Downloading game assets…");
+                  phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
                   paintProgress();
                 }
                 if (window.wesnothPrepareAcceptance) {
@@ -861,9 +1132,9 @@
           onRuntimeInitialized: () => {
             log("onRuntimeInitialized");
             phase("starting", "Opening Wesnoth", "Preparing the game menu…");
-            queueMicrotask(() => runGame().catch(error => showError(formatReason(error))));
+            queueMicrotask(() => runGame().catch(error => showError(formatReason(error), {runtime: true})));
           },
-          onAbort: (what) => showError(String(what)),
+          onAbort: (what) => showError(String(what), {runtime: true}),
           onExit: (code) => log(`onExit: ${code}`),
           // Called by the engine after it publishes wesnothPresentSize.
           wesnothPresentCanvas: presentCanvas,
@@ -910,23 +1181,38 @@
         log(`crossOriginIsolated=${globalThis.crossOriginIsolated === true}`);
         log("loader booted");
 
-        function showError(message) {
+        function showError(message, {runtime = false} = {}) {
+          stopMeter();
           if (failed) return;
+          const crashed = runtime || playable || overlay.dataset.stage === "ready";
           failed = true;
+          loadingWake = false;
+          userDataReady = false;
+          setPlayDisplay(false);
+          updateWakeLock();
+          playable = false;
+          displayControls.hidden = true;
           window.removeEventListener("beforeunload", confirmLeavingGame);
           transfer.abort();
-          overlay.dataset.stage = "error";
+          track.hidden = amount.hidden = true;
           overlay.style.display = "flex";
-          messageEl.textContent = "Unable to start Wesnoth";
-          phaseEl.textContent = message;
+          // Keep the profile lock until unload. An aborted runtime must never
+          // flush its partial in-memory state or race another tab's saved data.
+          displayEnd(crashed ? "crashed" : "error",
+            crashed ? "Wesnoth stopped unexpectedly" : "Unable to start Wesnoth",
+            message, "Reload game");
         }
         if (typeof WebAssembly.Suspending !== "function" || typeof WebAssembly.promising !== "function") {
           showError("This browser needs WebAssembly JS Promise Integration (JSPI) to play.");
           return;
         }
-        const checkPage = () => fetch(location.href, {method: "HEAD", cache: "no-store", mode: "same-origin"});
+        const checkPage = signal => fetch(location.href, {method: "HEAD", cache: "no-store", mode: "same-origin", signal});
         async function admitSession() {
-          const response = await checkPage();
+          const response = await retryTransfer("the game server", async signal => {
+            const page = await checkPage(signal);
+            if (page.status !== 503) checkDownload("The game server", page);
+            return page;
+          }, {admission: true});
           if (response.status === 503) {
             location.reload();
             return new Promise(() => {});
@@ -973,17 +1259,29 @@
           phase("waiting-tab", "Waiting to open your saved games", "If Wesnoth is open in another tab, close it to continue here.");
           await navigator.locks.request("wesnoth-userdata", async () => {
             phase("downloading", "Loading game files", "Downloading the engine and game index…");
+            loadingWake = appleMobile;
+            updateWakeLock();
             paintProgress();
-            const dataLoader = readAsset("wesnoth.data.js");
-            const engine = readAsset("wesnoth.js");
-            const compiled = readAsset("wesnoth.wasm").then(response => {
+            // The host measures its own precompressed files. Self-hosts can omit the manifest.
+            if (/^\/assets-[0-9a-f]{12}\/$/.test(new URL(document.baseURI).pathname)) {
+              fetch("brotli-sizes.json", {signal: transfer.signal}).then(async response => {
+                if (response.ok) {
+                  brotliSizes = await response.json();
+                  updateDownloadDetail();
+                }
+              }).catch(() => {});
+            }
+            const scriptBytes = name => retryTransfer(name,
+              async (signal, active, finished) => (await readAsset(name, signal, active, finished)).blob());
+            const dataLoader = scriptBytes("wesnoth.data.js");
+            const engineBytes = scriptBytes("wesnoth.js");
+            const compiled = retryTransfer("wesnoth.wasm", async (signal, active, finished) => {
+              const response = await readAsset("wesnoth.wasm", signal, active, finished);
               if (response.headers.get("Content-Type").split(";")[0].trim() === "application/wasm" && WebAssembly.compileStreaming) {
                 return WebAssembly.compileStreaming(response);
               }
               return response.arrayBuffer().then(bytes => WebAssembly.compile(bytes));
             });
-            // Start consuming the engine script too, keeping execution order explicit.
-            const engineBytes = engine.then(response => response.blob());
             const fail = error => showError(formatReason(error));
             compiled.catch(fail);
             engineBytes.catch(fail);
@@ -991,7 +1289,7 @@
               compiled.then(async module => receive(await WebAssembly.instantiate(module, imports), module)).catch(fail);
               return {};
             };
-            await runScript(await (await dataLoader).blob());
+            await runScript(await dataLoader);
             if (!failed) await runScript(await engineBytes);
             // The live engine retains a whole in-memory snapshot. Keep the lock
             // even while hidden, until a clean quit has committed the final snapshot.
@@ -1252,29 +1550,37 @@
       function wesnothOpenTouchEditor(initial, kind) {
         const dialog = document.createElement("dialog");
         dialog.id = "touch-text-editor";
-        dialog.setAttribute("aria-labelledby", "touch-text-label");
-        dialog.style.cssText = "box-sizing:border-box;max-width:94vw;width:26rem;padding:1rem";
-        const label = document.createElement("label");
-        label.id = "touch-text-label";
-        label.htmlFor = "touch-text-field";
-        label.textContent = kind === "password" ? "Edit password" : "Edit text";
+        const label = kind === "password" ? "Edit password" : "Edit text";
+        dialog.setAttribute("aria-label", label);
         const input = document.createElement(kind === "textarea" ? "textarea" : "input");
-        if (kind !== "textarea") input.type = kind;
-        input.id = label.htmlFor;
+        if (kind === "textarea") input.rows = 3;
+        else input.type = kind;
+        input.id = "touch-text-field";
+        input.setAttribute("aria-label", label);
+        input.autofocus = true;
         input.value = initial;
         input.autocomplete = "off";
         input.enterKeyHint = kind === "textarea" ? "enter" : "done";
-        input.style.cssText = "box-sizing:border-box;display:block;width:100%;margin:.6rem 0;font:16px sans-serif";
         const done = document.createElement("button");
+        done.type = "button";
         done.textContent = "Done";
         const cancel = document.createElement("button");
+        cancel.type = "button";
         cancel.textContent = "Cancel";
-        cancel.style.marginLeft = ".6rem";
+        const placement = new AbortController();
+        const viewport = window.visualViewport;
+        function positionEditor() {
+          dialog.style.setProperty("--editor-top", `${viewport?.offsetTop ?? 0}px`);
+          dialog.style.setProperty("--editor-left", `${viewport?.offsetLeft ?? 0}px`);
+          dialog.style.setProperty("--editor-width", `${viewport?.width ?? window.innerWidth}px`);
+          dialog.style.setProperty("--editor-height", `${viewport?.height ?? window.innerHeight}px`);
+        }
         let composing = false;
         let closed = false;
         function finish(commit) {
           if (closed) return;
           closed = true;
+          placement.abort();
           const value = commit && input.value !== initial ? stringToNewUTF8(input.value) : 0;
           try { Module._wesnoth_touch_edit_end(value); }
           finally {
@@ -1288,6 +1594,7 @@
         done.onclick = () => finish(true);
         cancel.onclick = () => finish(false);
         dialog.oncancel = ev => { ev.preventDefault(); finish(false); };
+        dialog.onclose = () => finish(false);
         input.oncompositionstart = () => { composing = true; };
         input.oncompositionend = () => { composing = false; };
         input.onkeydown = ev => {
@@ -1299,8 +1606,13 @@
         for (const event of ["keydown","keyup","keypress","pointerdown","pointerup","touchstart","touchend","mousedown","mouseup","click"]) {
           dialog.addEventListener(event, ev => ev.stopPropagation());
         }
-        dialog.append(label, input, done, cancel);
+        dialog.append(input, done, cancel);
         (document.fullscreenElement || document.body).append(dialog);
+        positionEditor();
+        const options = {signal: placement.signal};
+        window.addEventListener("resize", positionEditor, options);
+        viewport?.addEventListener("resize", positionEditor, options);
+        viewport?.addEventListener("scroll", positionEditor, options);
         dialog.showModal();
         input.focus({preventScroll:true});
         input.setSelectionRange(input.value.length, input.value.length);
