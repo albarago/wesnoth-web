@@ -189,6 +189,63 @@
       .credits-body summary { cursor: pointer; padding: 10px 2px; color: #f3dca7; }
       .credits-body ul { margin: 0 0 14px; padding-left: 24px; }
       .credits-body li { padding-block: 1px; }
+      body:has(#touch-text-editor[open]) { touch-action: auto; }
+      #touch-text-editor {
+        position: fixed;
+        inset: auto;
+        top: calc(var(--editor-top, 0px) + max(6px, env(safe-area-inset-top)));
+        left: calc(var(--editor-left, 0px) + var(--editor-width, 100vw) / 2);
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        width: min(40rem, calc(var(--editor-width, 100vw) - 16px
+          - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        max-height: calc(var(--editor-height, 100dvh) - max(6px, env(safe-area-inset-top)) - 6px);
+        margin: 0;
+        padding: 8px;
+        overflow: auto;
+        color-scheme: dark;
+        color: #fff5db;
+        background: #181f27;
+        border: 1px solid #d4b57c;
+        border-radius: 8px;
+        box-shadow: 0 6px 24px #000b;
+        font: 17px system-ui, sans-serif;
+      }
+      #touch-text-editor[open] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 6px;
+      }
+      #touch-text-editor::backdrop { background: #080c14a6; }
+      #touch-text-field {
+        box-sizing: border-box;
+        min-width: 0;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 10px;
+        border: 1px solid #a59270;
+        border-radius: 5px;
+        background: #10151c;
+        color: inherit;
+        font: inherit;
+      }
+      textarea#touch-text-field { grid-column: 1 / -1; resize: vertical; }
+      #touch-text-editor:has(textarea) button:first-of-type { grid-column: 2; }
+      #touch-text-editor button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 4px 10px;
+        border: 1px solid #a59270;
+        border-radius: 5px;
+        background: #283039;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #touch-text-editor button:first-of-type { background: #20505e; }
+      #touch-text-editor :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
       @media (max-aspect-ratio: 4/5) {
         .loading-table { width: 100%; height: 100%; background-size: auto 100%; padding: 9vh 10px 8vh; }
         #loading-logo { width: min(91%, 390px); }
@@ -1493,29 +1550,37 @@
       function wesnothOpenTouchEditor(initial, kind) {
         const dialog = document.createElement("dialog");
         dialog.id = "touch-text-editor";
-        dialog.setAttribute("aria-labelledby", "touch-text-label");
-        dialog.style.cssText = "box-sizing:border-box;max-width:94vw;width:26rem;padding:1rem";
-        const label = document.createElement("label");
-        label.id = "touch-text-label";
-        label.htmlFor = "touch-text-field";
-        label.textContent = kind === "password" ? "Edit password" : "Edit text";
+        const label = kind === "password" ? "Edit password" : "Edit text";
+        dialog.setAttribute("aria-label", label);
         const input = document.createElement(kind === "textarea" ? "textarea" : "input");
-        if (kind !== "textarea") input.type = kind;
-        input.id = label.htmlFor;
+        if (kind === "textarea") input.rows = 3;
+        else input.type = kind;
+        input.id = "touch-text-field";
+        input.setAttribute("aria-label", label);
+        input.autofocus = true;
         input.value = initial;
         input.autocomplete = "off";
         input.enterKeyHint = kind === "textarea" ? "enter" : "done";
-        input.style.cssText = "box-sizing:border-box;display:block;width:100%;margin:.6rem 0;font:16px sans-serif";
         const done = document.createElement("button");
+        done.type = "button";
         done.textContent = "Done";
         const cancel = document.createElement("button");
+        cancel.type = "button";
         cancel.textContent = "Cancel";
-        cancel.style.marginLeft = ".6rem";
+        const placement = new AbortController();
+        const viewport = window.visualViewport;
+        function positionEditor() {
+          dialog.style.setProperty("--editor-top", `${viewport?.offsetTop ?? 0}px`);
+          dialog.style.setProperty("--editor-left", `${viewport?.offsetLeft ?? 0}px`);
+          dialog.style.setProperty("--editor-width", `${viewport?.width ?? window.innerWidth}px`);
+          dialog.style.setProperty("--editor-height", `${viewport?.height ?? window.innerHeight}px`);
+        }
         let composing = false;
         let closed = false;
         function finish(commit) {
           if (closed) return;
           closed = true;
+          placement.abort();
           const value = commit && input.value !== initial ? stringToNewUTF8(input.value) : 0;
           try { Module._wesnoth_touch_edit_end(value); }
           finally {
@@ -1529,6 +1594,7 @@
         done.onclick = () => finish(true);
         cancel.onclick = () => finish(false);
         dialog.oncancel = ev => { ev.preventDefault(); finish(false); };
+        dialog.onclose = () => finish(false);
         input.oncompositionstart = () => { composing = true; };
         input.oncompositionend = () => { composing = false; };
         input.onkeydown = ev => {
@@ -1540,8 +1606,13 @@
         for (const event of ["keydown","keyup","keypress","pointerdown","pointerup","touchstart","touchend","mousedown","mouseup","click"]) {
           dialog.addEventListener(event, ev => ev.stopPropagation());
         }
-        dialog.append(label, input, done, cancel);
+        dialog.append(input, done, cancel);
         (document.fullscreenElement || document.body).append(dialog);
+        positionEditor();
+        const options = {signal: placement.signal};
+        window.addEventListener("resize", positionEditor, options);
+        viewport?.addEventListener("resize", positionEditor, options);
+        viewport?.addEventListener("scroll", positionEditor, options);
         dialog.showModal();
         input.focus({preventScroll:true});
         input.setSelectionRange(input.value.length, input.value.length);
