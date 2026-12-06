@@ -1,6 +1,10 @@
 # Wesnoth Web changelog
 
-This follows the browser port from its first stock 1.18.8 prototype to the hosted build on December 4, 2026. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
+This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
+
+## December 6, 2026 · `9752bba67c4e`
+
+- Wait for IndexedDB before confirming a manual save. If the browser rejects the write, Wesnoth shows an error and you can retry from the open game.
 
 ## December 4, 2026 · `2100d6baddbe`
 

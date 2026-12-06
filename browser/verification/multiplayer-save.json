@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-06",
+  "scope": "Tablet viewport and touch emulation in WebKit, two browser clients, local stock server",
+  "stockServer": "1.18.8",
+  "map": "The Hamlets",
+  "baseline": {
+    "sourceCommit": "2100d6baddbe1b5e2e7ddb39bc33995a52708243",
+    "engine": "webkit",
+    "browser": "27.2",
+    "baseline": true,
+    "confirmedDespiteFailure": true
+  },
+  "fixed": {
+    "sourceCommit": "9752bba67c4ea97ec9427f1fc42badf0db513f8c",
+    "engine": "webkit",
+    "browser": "27.2",
+    "writeErrorShown": true,
+    "byteExact": true,
+    "rehosted": true,
+    "savedTurn": 1,
+    "bytes": 6282
+  },
+  "chromiumImportExport": {
+    "browser": "159.0.8154.6",
+    "restoredTurn": 18,
+    "saveBytes": 29384,
+    "byteExact": true,
+    "status": "passed"
+  }
+}

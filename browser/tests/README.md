@@ -61,6 +61,12 @@ QA_EXPECT_COMMIT=2100d6ba node browser/tests/compat/preferences-qa/advanced-orbs
 
 The storage upgrade control reads its legacy shell from Git history. Fetch commit `6c6e901c001e` if working from a shallow clone. The Preferences runners accept the device names shown above, with `desktop` and `phone-landscape` covering both of the advanced dialogs.
 
+To check online saves, start a disposable stock Wesnoth 1.18.8 server on loopback and pass its port to the WebKit test. It creates a two-player match, rejects one save write, then retries, closes the tabs and rehosts the persisted save. Run with `--baseline` against `2100d6baddbe` to reproduce the false success message.
+
+```sh
+WESNOTH_TEST_STOCK_PORT=15000 node browser/tests/compat/test-multiplayer-saves.mjs
+```
+
 ## Archive, replay and performance
 
 ```sh
