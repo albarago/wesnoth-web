@@ -486,6 +486,16 @@ bool savegame::save_game(const std::string& filename)
 		// the came campaign, for example).
 		save_index_manager_->rebuild(filename_);
 
+#ifdef __EMSCRIPTEN__
+		if(show_confirmation_) {
+			if(!filesystem::emscripten::syncfs_and_wait()) {
+				throw game::save_game_failed(_("Could not save to browser storage. Keep this tab open and try saving again."));
+			}
+		} else {
+			filesystem::emscripten::syncfs();
+		}
+#endif
+
 		end = SDL_GetTicks();
 		LOG_SAVE << "Milliseconds to save " << filename_ << ": " << end - start;
 
@@ -502,9 +512,6 @@ bool savegame::save_game(const std::string& filename)
 		return false;
 	};
 
-#ifdef __EMSCRIPTEN__
-	filesystem::emscripten::syncfs();
-#endif
 	return true;
 }
 

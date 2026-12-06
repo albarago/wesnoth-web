@@ -27,7 +27,7 @@ EM_ASYNC_JS(int, wa_idbfs_commit, (), {
 		await Module['persistUserData']();
 		return 1;
 	} catch (err) {
-		console.error('[IDBFS] could not commit add-on files:', err);
+		console.error('[IDBFS] could not commit user data:', err);
 		return 0;
 	}
 });
