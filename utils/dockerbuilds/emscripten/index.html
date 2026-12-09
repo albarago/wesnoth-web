@@ -1107,6 +1107,13 @@
                   return;
                 }
                 userDataReady = true;
+                try {
+                  if (recoverLegacyImports()) await persistUserData();
+                } catch (error) {
+                  console.error("Could not recover imported saves", error);
+                  showError("Your imported saves could not be recovered. Check site storage and reload to retry.");
+                  return;
+                }
                 if (legacyTab) {
                   legacyTab = false;
                   phase("downloading", "Loading game files", cachedData ? "Reading saved game assets…" : downloadDetail);
@@ -1223,13 +1230,14 @@
           }
           if (!response.ok) throw new Error("The server could not be reached. Reload to try again.");
           const link = response.headers.get("Link") || "";
-          if (!/(?:^|,)\s*<\/maintenance\/session>\s*;\s*rel="wesnoth-session"(?:\s*,|\s*$)/i.test(link)) return;
+          const sessionPath = /(?:^|,)\s*<(\/maintenance\/(?:development-)?session)>\s*;\s*rel="wesnoth-session"(?:\s*,|\s*$)/i.exec(link)?.[1];
+          if (!sessionPath) return;
           phaseEl.textContent = "Connecting to the game server...";
           await new Promise(resolve => {
             let admitted = false;
             function connect() {
               if (ending) return;
-              const channel = presence = new EventSource("/maintenance/session");
+              const channel = presence = new EventSource(sessionPath);
               channel.addEventListener("ready", () => {
                 admitted = true;
                 resolve();
@@ -1450,6 +1458,29 @@
 
       // ── Export / Import ────────────────────────────────────────────────
 
+      // 1.19 moved saves into the synced part of the user-data directory.
+      const browserSaveDirectory = "/userdata/sync/saves";
+
+      function recoverLegacyImports() {
+        const legacy = "/userdata/saves";
+        if (!FS.analyzePath(legacy).exists) return false;
+        let moved = false;
+        for (const name of FS.readdir(legacy)) {
+          if (name === "." || name === "..") continue;
+          const source = `${legacy}/${name}`;
+          if (!FS.isFile(FS.stat(source).mode)) continue;
+          FS.mkdirTree(browserSaveDirectory);
+          let target = `${browserSaveDirectory}/${name}`;
+          // Keep both saves if a player already used this name in the game.
+          for (let copy = 1; FS.analyzePath(target).exists; copy++) {
+            target = `${browserSaveDirectory}/Recovered ${copy} - ${name}`;
+          }
+          FS.rename(source, target);
+          moved = true;
+        }
+        return moved;
+      }
+
       function wesnothExportSaves() {
         var files = {};
         function readRecursive(dir, prefix) {
@@ -1469,7 +1500,7 @@
               });
           } catch (e) {}
         }
-        readRecursive("/userdata/saves", "saves/");
+        readRecursive(browserSaveDirectory, "saves/");
 
         if (Object.keys(files).length === 0) {
           alert("No save data found.");
@@ -1709,17 +1740,12 @@
             let entries;
             try { entries = readStoreZip(new Uint8Array(reader.result)); }
             catch (err) { alert(err.message); return; }
-            entries.forEach(function (entry) {
-              var parts = entry.name.split("/");
-              var dir = "/userdata";
-              for (var i = 0; i < parts.length - 1; i++) {
-                dir += "/" + parts[i];
-                try {
-                  FS.mkdir(dir);
-                } catch (e) {}
+            try {
+              FS.mkdirTree(browserSaveDirectory);
+              for (const entry of entries) {
+                FS.writeFile(`${browserSaveDirectory}/${entry.name.slice("saves/".length)}`, entry.data);
               }
-              FS.writeFile("/userdata/" + entry.name, entry.data);
-            });
+            } catch (error) { alert("Could not write imported saves. " + error.message); return; }
 
             Module.persistUserData().then(function () {
               alert(
