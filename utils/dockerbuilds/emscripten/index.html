@@ -829,7 +829,7 @@
           const data = new Uint8Array(packageSize);
           const address = new URL(url, document.baseURI);
           const pinned = address.origin === location.origin &&
-            /^\/assets-[0-9a-f]{12}\/wesnoth\.data$/.test(address.pathname);
+            /^\/development-build-[0-9a-f]{12}\/wesnoth\.data$/.test(address.pathname);
           let offset = 0;
           let validator;
           return retryTransfer("wesnoth.data", async (signal, active, finished) => {

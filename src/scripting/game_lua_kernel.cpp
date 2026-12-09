@@ -130,8 +130,8 @@
 
 #ifdef DEBUG_LUA
 #include "scripting/debug_lua.hpp"
-#include "utils/main_thread_sleep.hpp"
 #endif
+#include "utils/main_thread_sleep.hpp"
 
 static lg::log_domain log_scripting_lua("scripting/lua");
 #define DBG_LUA LOG_STREAM(debug, log_scripting_lua)
