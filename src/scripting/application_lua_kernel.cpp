@@ -54,6 +54,7 @@
 #include <functional>
 
 #include "lua/wrapper_lauxlib.h"
+#include "utils/main_thread_sleep.hpp"
 
 static lg::log_domain log_scripting_lua("scripting/lua");
 #define DBG_LUA LOG_STREAM(debug, log_scripting_lua)
@@ -90,7 +91,7 @@ static int intf_describe_plugins(lua_State * L)
 
 static int intf_delay(lua_State* L)
 {
-	std::this_thread::sleep_for(std::chrono::milliseconds{luaL_checkinteger(L, 1)});
+	utils::main_thread_sleep_for(std::chrono::milliseconds{luaL_checkinteger(L, 1)});
 	return 0;
 }
 

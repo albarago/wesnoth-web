@@ -110,7 +110,11 @@ void game_cache_options::copy_to_clipboard_callback()
 
 void game_cache_options::browse_cache_callback()
 {
+#ifdef __EMSCRIPTEN__
+	show_message(_("Browser storage"), _("The WML cache is stored in this browser. Use Clean or Purge here to manage it."));
+#else
 	desktop::open_object(cache_path_);
+#endif
 }
 
 void game_cache_options::clean_cache_callback()

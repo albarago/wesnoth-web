@@ -520,6 +520,9 @@ public:
 	PREF_GETTER_SETTER(core, std::string, std::string("default"))
 	PREF_GETTER_SETTER(scroll_to_action, bool, true)
 	PREF_GETTER_SETTER(auto_pixel_scale, bool, true)
+	PREF_GETTER_SETTER(browser_resolution_fit, bool, true)
+	PREF_GETTER_SETTER(browser_xresolution, int, 0)
+	PREF_GETTER_SETTER(browser_yresolution, int, 0)
 	PREF_GETTER_SETTER(maximized, bool, !fullscreen())
 	PREF_GETTER_SETTER(fullscreen, bool, true)
 	PREF_GETTER_SETTER(vsync, bool, true)
@@ -863,6 +866,9 @@ private:
 	};
 	static constexpr std::array unsynced_attributes_{
 		prefs_list::auto_pixel_scale,
+		prefs_list::browser_resolution_fit,
+		prefs_list::browser_xresolution,
+		prefs_list::browser_yresolution,
 		prefs_list::core,
 		prefs_list::refresh_rate,
 		prefs_list::editor_chosen_addon,

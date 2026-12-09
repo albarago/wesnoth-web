@@ -228,10 +228,24 @@ int window::get_display_index()
 void window::set_logical_size(int w, int h)
 {
 	SDL_Renderer* r = SDL_GetRenderer(window_);
+#ifdef __EMSCRIPTEN__
+	// The browser handles letterboxing. Scale each target to its own pixels
+	// and leave SDL's logical presentation disabled: its web driver has
+	// already mapped input into logical window coordinates.
+	SDL_SetRenderLogicalPresentation(r, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+	int pixels_w = 0;
+	int pixels_h = 0;
+	SDL_GetCurrentRenderOutputSize(r, &pixels_w, &pixels_h);
+	SDL_SetRenderViewport(r, nullptr);
+	SDL_SetRenderScale(r,
+		w > 0 && pixels_w > 0 ? static_cast<float>(pixels_w) / w : 1.0f,
+		h > 0 && pixels_h > 0 ? static_cast<float>(pixels_h) / h : 1.0f);
+#else
 	// Non-integer scales are not currently supported.
 	// This option makes things neater when window size is not a perfect
 	// multiple of logical size, which can happen when manually resizing.
 	SDL_SetRenderLogicalPresentation(r, w, h, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+#endif
 }
 
 void window::set_logical_size(const point& p)
@@ -241,18 +255,21 @@ void window::set_logical_size(const point& p)
 
 point window::get_logical_size() const
 {
-	SDL_Renderer* r = SDL_GetRenderer(window_);
 	int w, h;
-	SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
-	SDL_GetRenderLogicalPresentation(r, &w, &h, &mode);
+	get_logical_size(w, h);
 	return {w, h};
 }
 
 void window::get_logical_size(int& w, int& h) const
 {
+#ifdef __EMSCRIPTEN__
+	// Logical presentation stays disabled on the web (see set_logical_size).
+	SDL_GetWindowSize(window_, &w, &h);
+#else
 	SDL_Renderer* r = SDL_GetRenderer(window_);
 	SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 	SDL_GetRenderLogicalPresentation(r, &w, &h, &mode);
+#endif
 }
 
 window::operator SDL_Window*()

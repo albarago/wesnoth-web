@@ -283,4 +283,14 @@ std::ostream& operator<<(std::ostream& stream, const ui_event event);
  */
 bool is_in_dialog();
 
+#ifdef __EMSCRIPTEN__
+class window;
+
+/**
+ * Browser only: the topmost open GUI2 window (the most recently connected
+ * window dispatcher), or nullptr. Used where page elements overlay a dialog.
+ */
+window* web_top_window();
+#endif
+
 } // namespace gui2

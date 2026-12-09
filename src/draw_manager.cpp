@@ -20,11 +20,16 @@
 #include "gui/core/top_level_drawable.hpp"
 #include "sdl/rect.hpp"
 #include "utils/general.hpp"
+#include "utils/main_thread_sleep.hpp"
 #include "video.hpp"
 
 #include <thread>
 #include <algorithm>
 #include <vector>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 static lg::log_domain log_draw_man("draw/manager");
 #define ERR_DM LOG_STREAM(err, log_draw_man)
@@ -173,6 +178,10 @@ void sparkle()
 		wait_for_vsync();
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Service browser input even when the frame had nothing to redraw.
+	emscripten_sleep(0);
+#endif
 	last_sparkle_ = steady_clock::now();
 }
 
@@ -194,7 +203,7 @@ static void wait_for_vsync()
 	auto next_frame = last_sparkle_ + get_frame_length();
 	if (now < next_frame) {
 		// delay a maximum of 1 second in case something crazy happens
-		std::this_thread::sleep_for(std::min<steady_clock::duration>(next_frame - now, 1s));
+		utils::main_thread_sleep_for(std::min<steady_clock::duration>(next_frame - now, 1s));
 	}
 }
 

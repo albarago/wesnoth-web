@@ -484,6 +484,24 @@ void pump()
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Apply browser viewport/fullscreen changes before polling, so any
+	// resulting SIZE_CHANGED event is handled in this same pump.
+	video::sync_browser_viewport();
+#endif
+
+	const auto discard_on_focus = [](const SDL_Event& event) {
+#ifdef __EMSCRIPTEN__
+		// A first touch can create SDL's window-enter event itself.
+		if(event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP
+		   || event.type == SDL_EVENT_FINGER_MOTION
+		   || ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+		       && event.button.which == SDL_TOUCH_MOUSEID)) {
+			return false;
+		}
+#endif
+		return is_input(event);
+	};
 	SDL_Event temp_event;
 	int poll_count = 0;
 	int begin_ignoring = 0;
@@ -502,7 +520,7 @@ void pump()
 			temp_event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
 		) {
 			begin_ignoring = poll_count;
-		} else if(begin_ignoring > 0 && is_input(temp_event)) {
+		} else if(begin_ignoring > 0 && discard_on_focus(temp_event)) {
 			// ignore user input events that occurred after the window was activated
 			continue;
 		}
@@ -512,7 +530,7 @@ void pump()
 
 	auto ev_it = events.begin();
 	for(int i = 1; i < begin_ignoring; ++i) {
-		if(is_input(*ev_it)) {
+		if(discard_on_focus(*ev_it)) {
 			// ignore user input events that occurred before the window was activated
 			ev_it = events.erase(ev_it);
 		} else {
@@ -606,6 +624,11 @@ void pump()
 					LOG_DP << "events/SIZE_CHANGED "
 						<< event.window.data1 << 'x' << event.window.data2;
 					video::update_buffers(false);
+#ifdef __EMSCRIPTEN__
+					// No EXPOSED follows on the web, and a canvas resize has
+					// cleared the WebGL frame; redraw everything.
+					draw_manager::invalidate_all();
+#endif
 					break;
 
 			// Resized comes after size_changed.

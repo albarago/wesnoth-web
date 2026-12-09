@@ -24,14 +24,23 @@
 
 #include <boost/nondet_random.hpp>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <sstream>
 #include <iomanip>
 
 namespace seed_rng {
 
 	uint32_t next_seed() {
+#if defined(__EMSCRIPTEN__)
+		return static_cast<uint32_t>(EM_ASM_INT({
+			return crypto.getRandomValues(new Uint32Array(1))[0];
+		}));
+#else
 		static boost::random_device rnd_;
 		return rnd_();
+#endif
 	}
 
 	std::string next_seed_str() {

@@ -1128,4 +1128,20 @@ bool is_in_dialog()
 	return !event::get_all_dispatchers().empty();
 }
 
+#ifdef __EMSCRIPTEN__
+window* web_top_window()
+{
+	if(!event::handler_) {
+		return nullptr;
+	}
+	const auto& dispatchers = event::get_all_dispatchers();
+	for(auto it = dispatchers.rbegin(); it != dispatchers.rend(); ++it) {
+		if(auto* w = dynamic_cast<window*>(*it)) {
+			return w;
+		}
+	}
+	return nullptr;
+}
+#endif
+
 } // namespace gui2

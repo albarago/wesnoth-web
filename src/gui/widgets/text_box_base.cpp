@@ -28,6 +28,16 @@
 #include "video.hpp"
 
 #include <SDL3/SDL_keyboard.h>
+
+#ifdef __EMSCRIPTEN__
+#include "gui/core/event/handler.hpp"
+#include "gui/widgets/multiline_text.hpp"
+#include "gui/widgets/password_box.hpp"
+#include <emscripten.h>
+#include <cstdlib>
+#include <memory>
+#endif
+
 #include <functional>
 #include <limits>
 
@@ -38,6 +48,57 @@ using namespace std::chrono_literals;
 
 namespace gui2
 {
+
+#ifdef __EMSCRIPTEN__
+namespace {
+text_box_base* web_editing = nullptr;
+}
+
+// Called synchronously from the trusted touch event so mobile Safari can show
+// the software keyboard. The stock topmost window decides which widget was hit.
+extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_touch_edit_begin(double x, double y)
+{
+	window* top = web_top_window();
+	if(!top || x < 0 || x >= 1 || y < 0 || y >= 1) {
+		return 0;
+	}
+	const point size = video::game_canvas_size();
+	auto* field = dynamic_cast<text_box_base*>(top->find_at(
+		{static_cast<int>(x * size.x), static_cast<int>(y * size.y)}, true));
+	if(!field || !field->is_editable() || !field->get_active()) {
+		return 0;
+	}
+	top->keyboard_capture(field);
+	web_editing = field;
+	const auto* password = dynamic_cast<password_box*>(field);
+	const std::string text = password ? password->get_real_value() : field->get_value();
+	const char* kind = password ? "password" : dynamic_cast<multiline_text*>(field) ? "textarea" : "text";
+	EM_ASM({ window.wesnothOpenTouchEditor(UTF8ToString($0), UTF8ToString($1)); },
+		text.c_str(), kind);
+	return 1;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_edit_end(char* value)
+{
+	// stringToNewUTF8 uses the Wasm allocator. Release on every exit without
+	// requiring the Emscripten libc free symbol to be exported to page scripts.
+	const std::unique_ptr<char, decltype(&std::free)> allocated(value, &std::free);
+	auto* field = web_editing;
+	web_editing = nullptr;
+	if(!value || !field || field->get_window() != web_top_window()
+		|| !field->get_active() || !field->is_editable()) {
+		return;
+	}
+	// Apply through the same insertion, length-limit and modification handlers
+	// as a normal SDL edit. A backspace can replace the entire string with empty.
+	field->set_selection(0, static_cast<int>(field->get_length()));
+	if(*value) {
+		field->fire(event::SDL_TEXT_INPUT, *field, std::string(value), 0, 0);
+	} else {
+		field->fire(event::SDL_KEY_DOWN, *field, SDLK_BACKSPACE, SDL_KMOD_NONE, std::string());
+	}
+}
+#endif
 
 text_box_base::text_box_base(const implementation::builder_styled_widget& builder, const std::string& control_type)
 	: styled_widget(builder, control_type)
@@ -81,6 +142,12 @@ text_box_base::text_box_base(const implementation::builder_styled_widget& builde
 
 text_box_base::~text_box_base()
 {
+#ifdef __EMSCRIPTEN__
+	if(web_editing == this) {
+		web_editing = nullptr;
+		EM_ASM({ window.wesnothCancelTouchEditor?.(); });
+	}
+#endif
 	toggle_cursor_timer(false);
 	update_mouse_cursor(false);
 }

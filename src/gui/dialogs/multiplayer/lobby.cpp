@@ -50,7 +50,10 @@
 #include "help/help.hpp"
 #include "wesnothd_connection.hpp"
 
+#include <algorithm>
 #include <functional>
+#include <set>
+#include <utility>
 
 static lg::log_domain log_lobby("lobby");
 #define DBG_LB LOG_STREAM(debug, log_lobby)
@@ -198,11 +201,14 @@ bool handle_addon_requirements_gui(const std::vector<mp::game_info::required_add
 		err_msg += "\n";
 
 		std::vector<std::string> needs_download;
+		std::set<std::pair<std::string, std::string>> displayed;
 		for(const mp::game_info::required_addon & a : reqs) {
-			if(a.outcome == mp::game_info::addon_req::NEED_DOWNLOAD) {
+			if(a.outcome == mp::game_info::addon_req::NEED_DOWNLOAD && displayed.emplace(a.addon_id, a.message).second) {
 				err_msg += font::unicode_bullet + " " + a.message + "\n";
 
-				needs_download.push_back(a.addon_id);
+				if(std::find(needs_download.begin(), needs_download.end(), a.addon_id) == needs_download.end()) {
+					needs_download.push_back(a.addon_id);
+				}
 			}
 		}
 
@@ -231,7 +237,11 @@ void mp_lobby::update_gamelist()
 	gamelistbox_->clear();
 	gamelist_id_at_row_.clear();
 
+	// A reopened lobby can still contain pending deletions after installing add-ons.
+	// Finish the model cleanup before rebuilding rows so the visibility mask and
+	// listbox describe the same games.
 	const auto finish_state_sync = lobby_info_.begin_state_sync();
+	finish_state_sync();
 
 	int select_row = -1;
 	for(unsigned i = 0; i < lobby_info_.games().size(); ++i) {
@@ -255,7 +265,6 @@ void mp_lobby::update_gamelist()
 	update_selected_game();
 	gamelist_dirty_ = false;
 	last_lobby_update_ = std::chrono::steady_clock::now();
-	finish_state_sync();
 	update_visible_games();
 }
 

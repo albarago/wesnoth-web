@@ -88,6 +88,10 @@ if(LIBDBUS_FOUND)
 	set(wesnoth_game_sources ${wesnoth_game_sources} desktop/dbus_features.cpp)
 endif()
 
+if(EMSCRIPTEN)
+	set(wesnoth_game_sources ${wesnoth_game_sources} addon/download_emscripten.cpp sound_emscripten.cpp filesystem_emscripten.cpp network_asio_emscripten.cpp wesnothd_connection_emscripten.cpp)
+endif()
+
 # Depending on the flag create a real file or an empty dummy.
 #
 # Since the code is executed every build run of Wesnoth we need to make sure
@@ -141,6 +145,10 @@ if(ENABLE_GAME)
 		add_executable(wesnoth wesnoth.cpp macosx/SDLMain.mm)
 	else()
 		add_executable(wesnoth wesnoth.cpp)
+	endif()
+
+	if(EMSCRIPTEN)
+		target_link_options(wesnoth PRIVATE "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,LZ4,addRunDependency,removeRunDependency,FS_createPath,FS_createDataFile,callMain")
 	endif()
 
 	target_link_libraries(wesnoth

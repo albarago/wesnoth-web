@@ -18,6 +18,10 @@
  * Routines to set up the display, scroll and zoom the map.
  */
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include "display.hpp"
 
 #include "arrow.hpp"
@@ -2266,6 +2270,14 @@ void display::render()
 	// render to the offscreen buffer
 	auto target_setter = draw::set_render_target(front_);
 	draw();
+#ifdef __EMSCRIPTEN__
+	// A loaded game or command-line scenario can bypass the title dialog.
+	static bool browser_map_shown = false;
+	if(!browser_map_shown) {
+		browser_map_shown = true;
+		EM_ASM({ Module['wesnothPlayable']?.(); });
+	}
+#endif
 
 	// update the minimap texture, if necessary
 	// TODO: highdpi - high DPI minimap

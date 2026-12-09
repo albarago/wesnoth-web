@@ -28,6 +28,7 @@
 #include "serialization/string_utils.hpp"
 #include "serialization/markup.hpp"
 #include "wesnothd_connection.hpp"
+#include "utils/main_thread_sleep.hpp"
 
 using namespace std::chrono_literals;
 
@@ -269,7 +270,7 @@ const config mp_match_history::request_history()
 		}
 
 		times_waited++;
-		std::this_thread::sleep_for(250ms);
+		utils::main_thread_sleep_for(250ms);
 	}
 
 	DBG_NW << "Something else happened while waiting for history data, returning nothing";

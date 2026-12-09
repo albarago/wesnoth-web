@@ -40,6 +40,7 @@
 #include "video.hpp" // only for faked
 #include "wesnothd_connection.hpp"
 #include "whiteboard/manager.hpp"
+#include "utils/main_thread_sleep.hpp"
 
 static lg::log_domain log_engine("engine");
 static lg::log_domain log_network("network");
@@ -163,7 +164,7 @@ void playmp_controller::play_idle_loop()
 		process_network_data();
 		play_slice_catch();
 		using namespace std::chrono_literals;
-		std::this_thread::sleep_for(1ms); // TODO: why?
+		utils::main_thread_sleep_for(1ms); // TODO: why?
 	}
 }
 
@@ -176,7 +177,7 @@ void playmp_controller::wait_for_upload()
 		while(!next_scenario_notified_ && !is_host()) {
 			process_network_data();
 			using namespace std::chrono_literals;
-			std::this_thread::sleep_for(10ms);
+			utils::main_thread_sleep_for(10ms);
 			gui2::dialogs::loading_screen::spin();
 		}
 	});

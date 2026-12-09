@@ -23,6 +23,14 @@
 #include "preferences/preferences.hpp"
 #include "sdl/rect.hpp"
 #include "tooltips.hpp"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+// The browser can cancel a touch before SDL drains the corresponding mouse events.
+EM_JS(int, wesnoth_map_touch_canceled, (), {
+	return Module.wesnothCanceledMapTouch ? 1 : 0;
+});
+#endif
 #include "sdl/input.hpp" // get_mouse_state
 
 static lg::log_domain log_display("display");
@@ -68,6 +76,14 @@ void mouse_handler_base::mouse_motion_event(const SDL_MouseMotionEvent& event, c
 
 void mouse_handler_base::touch_motion_event(const SDL_TouchFingerEvent& event, const bool browse)
 {
+#ifdef __EMSCRIPTEN__
+	if(wesnoth_map_touch_canceled()) {
+		cancel_dragging();
+		minimap_scrolling_ = false;
+		clear_drag_from_hex();
+		return;
+	}
+#endif
 	// This is wrong (needs to be scaled from -1..1 to screen size), but it's discarded in touch_motion anyway.
 	// Let's not waste CPU cycles.
 	touch_motion(event.x, event.y, browse);
@@ -161,20 +177,47 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 	mouse_update(browse, loc);
 
 	if(events::is_touch(event)) {
+#ifndef __EMSCRIPTEN__
 		static std::chrono::steady_clock::time_point touch_timestamp;
 		const auto touch_time = gui2::settings::popup_show_delay;
+#endif
 		const auto now = std::chrono::steady_clock::now();
 
 		if(event.down == true) {
 			cancel_dragging();
-			touch_timestamp = now;
+#ifdef __EMSCRIPTEN__
+			if(wesnoth_map_touch_canceled()) {
+				return;
+			}
+			web_touch_started_ = now;
+#endif
 			init_dragging(dragging_touch_);
+#ifdef __EMSCRIPTEN__
+			drag_from_ = point{static_cast<int>(event.x), static_cast<int>(event.y)};
+			drag_from_hex_ = loc;
+			web_touch_can_tap_ = false;
+#else
+			touch_timestamp = now;
+#endif
 			if (!mouse_button_event(event, SDL_BUTTON_LEFT, loc, true)) {
 				left_click(event.x, event.y, browse);
+#ifdef __EMSCRIPTEN__
+				web_touch_can_tap_ = !minimap_scrolling_ && gui().map_area().contains(drag_from_);
+				if(web_touch_can_tap_) {
+					touch_action(loc, browse);
+				}
+#endif
 			}
 		} else if(event.down == false) {
 			minimap_scrolling_ = false;
-
+#ifdef __EMSCRIPTEN__
+			if(wesnoth_map_touch_canceled()) {
+				cancel_dragging();
+			}
+			const bool tap = web_touch_can_tap_ && dragging_touch_ && !dragging_started_
+				&& loc == drag_from_hex_ && now - web_touch_started_ < web_long_touch_ms;
+			web_touch_can_tap_ = false;
+#else
 			if (!dragging_started_ && touch_timestamp != std::chrono::steady_clock::time_point{}) {
 				auto dt = now - touch_timestamp;
 				if (dt > touch_time) {
@@ -186,11 +229,17 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 			} else {
 				touch_timestamp = {};
 			}
+#endif
 
 			clear_dragging(event, browse);
 			mouse_button_event(event, SDL_BUTTON_LEFT, loc);
 			left_mouse_up(event.x, event.y, browse);
 			clear_drag_from_hex();
+#ifdef __EMSCRIPTEN__
+			if(tap) {
+				web_touch_tap(loc, browse);
+			}
+#endif
 		}
 	} else if(is_left_click(event)) {
 		if(event.down == true) {

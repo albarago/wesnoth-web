@@ -29,6 +29,7 @@
 #include "utils/charconv.hpp"
 #include "utils/general.hpp"
 #include "variable.hpp"
+#include "utils/main_thread_sleep.hpp"
 
 #include <algorithm>
 #include <thread>
@@ -1437,7 +1438,7 @@ void unit_animator::wait_until(const std::chrono::milliseconds& animation_time) 
 
 		// Sleep in small slices to allow input processing
 		auto sleep_slice = std::clamp(wait_ms, 1ms, 20ms);
-		std::this_thread::sleep_for(sleep_slice);
+		utils::main_thread_sleep_for(sleep_slice);
 		resources::controller->play_slice();
 		update_animation_timers(speed);
 	}
@@ -1451,7 +1452,7 @@ void unit_animator::wait_for_end() const
 	while(!finished) {
 		resources::controller->play_slice();
 
-		std::this_thread::sleep_for(10ms);
+		utils::main_thread_sleep_for(10ms);
 
 		finished = true;
 		for(const auto& anim : animated_units_) {

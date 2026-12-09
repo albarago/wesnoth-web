@@ -33,6 +33,7 @@
 #include "units/id.hpp"
 #include "utils/general.hpp"
 #include "whiteboard/manager.hpp"
+#include "utils/main_thread_sleep.hpp"
 
 #include <cassert>
 #include <sstream>
@@ -306,7 +307,7 @@ config synced_context::ask_server_choice(const server_choice& sch)
 			}
 
 			using namespace std::chrono_literals;
-			std::this_thread::sleep_for(10ms);
+			utils::main_thread_sleep_for(10ms);
 			continue;
 
 		} else if(!is_replay_end) {

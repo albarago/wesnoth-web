@@ -159,6 +159,7 @@ projectfiles/Xcode/Headers.iOS
 projectfiles/Xcode/lib.iOS
 projectfiles/Xcode/Headers.device
 projectfiles/Xcode/lib.device
+!utils/dockerbuilds/emscripten/build-web.sh
 boost_tests.log
 
 # translations
@@ -244,3 +245,6 @@ widgets_tested.log
 
 # fontfig cache directory
 LOCAL_APPDATA_FONTCONFIG_CACHE
+/utils/dockerbuilds/emscripten-vcpkg-cache/
+/utils/dockerbuilds/emscriptenbuild/
+/output/

@@ -43,9 +43,40 @@ namespace hotkey
 namespace
 {
 hotkey_list hotkeys_;
-game_config_view default_hotkey_cfg_;
+// Owned copy of the stock [hotkey] entries. A game_config_view only holds
+// references into the game and add-on configs, which can be reloaded or
+// dropped later, leaving Reset with stale or no defaults.
+config default_hotkey_cfg_;
 
 const int TOUCH_MOUSE_INDEX = 255;
+
+unsigned event_mods(const SDL_Event& event)
+{
+#ifdef __EMSCRIPTEN__
+	if(event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+		// DOM keydown, keyup and modifier release can all reach SDL before
+		// the next Wasm frame. Use the captured chord and normalize L/R.
+		const SDL_Keymod mods = event.key.mod;
+		return ((mods & SDL_KMOD_SHIFT) ? SDL_KMOD_SHIFT : 0) | ((mods & SDL_KMOD_CTRL) ? SDL_KMOD_CTRL : 0)
+			| ((mods & SDL_KMOD_ALT) ? SDL_KMOD_ALT : 0) | ((mods & SDL_KMOD_GUI) ? SDL_KMOD_GUI : 0);
+	}
+#else
+	(void)event;
+#endif
+	return sdl::get_mods();
+}
+
+#ifdef __EMSCRIPTEN__
+bool is_letter(SDL_Keycode code)
+{
+	return code >= SDLK_A && code <= SDLK_Z;
+}
+
+bool is_modifier(SDL_Keycode code)
+{
+	return code >= SDLK_LCTRL && code <= SDLK_RGUI;
+}
+#endif
 }; // namespace
 
 std::string hotkey_base::get_name() const
@@ -126,11 +157,19 @@ hotkey_ptr create_hotkey(const std::string& id, const SDL_Event& event)
 {
 	hotkey_ptr base = std::make_shared<hotkey_void>();
 	const hotkey_command& command = get_hotkey_command(id);
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 
 	switch(event.type) {
 	case SDL_EVENT_KEY_UP: {
+#ifdef __EMSCRIPTEN__
+		if(is_modifier(event.key.key) || event.key.key == SDLK_UNKNOWN) {
+			return nullptr;
+		}
+#endif
 		if(mods & SDL_KMOD_CTRL || mods & SDL_KMOD_ALT || mods & SDL_KMOD_GUI || CKey::is_uncomposable(event.key)
+#ifdef __EMSCRIPTEN__
+			|| is_letter(event.key.key)
+#endif
 			|| command.toggle) {
 			auto keyboard = std::make_shared<hotkey_keyboard>();
 			base = keyboard;
@@ -149,6 +188,11 @@ hotkey_ptr create_hotkey(const std::string& id, const SDL_Event& event)
 		base = keyboard;
 		std::string text = std::string(event.text.text);
 		keyboard->set_text(text);
+#ifdef __EMSCRIPTEN__
+		// A browser may send text first; this binding must work immediately
+		// as well as after reloading it from its saved key name.
+		keyboard->set_keycode(SDL_GetKeyFromName(text.c_str()));
+#endif
 		if(text == ":" || text == "`") {
 			mods = mods & ~SDL_KMOD_SHIFT;
 		}
@@ -207,9 +251,17 @@ hotkey_ptr load_from_config(const config& cfg)
 		keyboard->set_keycode(keycode);
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Earlier web builds saved custom bindings with neither a key nor a mouse.
+	// Keep the null command on these so they are skipped on load and next save.
+	if(key_cfg.empty() && mouse_cfg.empty()) {
+		return base;
+	}
+#else
 	if(base == hotkey_ptr()) {
 		return base;
 	}
+#endif
 
 	unsigned int mods = 0;
 
@@ -308,16 +360,27 @@ const std::string hotkey_keyboard::get_name_helper() const
 
 bool hotkey_keyboard::matches_helper(const SDL_Event& event) const
 {
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 	const hotkey_command& command = get_hotkey_command(get_command());
 
 	if((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
-		&& (mods & SDL_KMOD_CTRL || mods & SDL_KMOD_ALT || mods & SDL_KMOD_GUI || command.toggle || CKey::is_uncomposable(event.key))
+		&& (mods & SDL_KMOD_CTRL || mods & SDL_KMOD_ALT || mods & SDL_KMOD_GUI || command.toggle || CKey::is_uncomposable(event.key)
+#ifdef __EMSCRIPTEN__
+			|| is_letter(event.key.key)
+#endif
+		)
 	) {
 		return event.key.key == keycode_ && mods == mod_;
 	}
 
 	if(event.type == SDL_EVENT_TEXT_INPUT && !command.toggle) {
+#ifdef __EMSCRIPTEN__
+		// These bindings already dispatch on KEYDOWN. Leave subsequent text
+		// input available to a focused editor without executing them twice.
+		if(is_letter(keycode_)) {
+			return false;
+		}
+#endif
 		std::string text = std::string(event.text.text);
 		boost::algorithm::to_lower(text);
 		if(text == ":" || text == "`") {
@@ -404,17 +467,27 @@ const hotkey_ptr get_hotkey(const SDL_Event& event)
 	return std::make_shared<hotkey_void>();
 }
 
-void load_default_hotkeys(const game_config_view& cfg)
+static void apply_default_hotkeys()
 {
 	hotkey_list new_hotkeys;
-	for(const config& hk : cfg.child_range(prefs_list::hotkey)) {
+	for(const config& hk : default_hotkey_cfg_.child_range(prefs_list::hotkey)) {
 		if(hotkey_ptr item = load_from_config(hk); !item->null()) {
 			new_hotkeys.push_back(std::move(item));
 		}
 	}
 
-	default_hotkey_cfg_ = cfg;
 	hotkeys_.swap(new_hotkeys);
+}
+
+void load_default_hotkeys(const game_config_view& cfg)
+{
+	config defaults;
+	for(const config& hk : cfg.child_range("hotkey")) {
+		defaults.add_child("hotkey", hk);
+	}
+
+	default_hotkey_cfg_.swap(defaults);
+	apply_default_hotkeys();
 }
 
 void load_custom_hotkeys(const game_config_view& cfg)
@@ -431,8 +504,8 @@ void reset_default_hotkeys()
 {
 	hotkeys_.clear();
 
-	if(!default_hotkey_cfg_.child_range(prefs_list::hotkey).empty()) {
-		load_default_hotkeys(default_hotkey_cfg_);
+	if(default_hotkey_cfg_.has_child(prefs_list::hotkey)) {
+		apply_default_hotkeys();
 	} else {
 		ERR_G << "no default hotkeys set yet; all hotkeys are now unassigned!";
 	}
@@ -484,7 +557,7 @@ bool is_hotkeyable_event(const SDL_Event& event)
 		return true;
 	}
 
-	unsigned mods = sdl::get_mods();
+	unsigned mods = event_mods(event);
 
 	if(mods & SDL_KMOD_CTRL || mods & SDL_KMOD_ALT || mods & SDL_KMOD_GUI) {
 		return event.type == SDL_EVENT_KEY_UP;

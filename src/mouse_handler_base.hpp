@@ -21,6 +21,8 @@
 
 #include <SDL3/SDL_events.h>
 
+#include <chrono>
+
 class display;
 
 namespace events
@@ -130,6 +132,10 @@ public:
 	}
 
 	virtual void touch_action(const map_location hex, bool browse);
+#ifdef __EMSCRIPTEN__
+	virtual void web_touch_tap(const map_location&, bool) {}
+	static constexpr std::chrono::milliseconds web_long_touch_ms{800};
+#endif
 
 	/** Called whenever the left mouse drag has "ended". */
 	virtual void left_drag_end(int /*x*/, int /*y*/, const bool /*browse*/);
@@ -214,6 +220,10 @@ public:
 
 protected:
 	void cancel_dragging();
+#ifdef __EMSCRIPTEN__
+	std::chrono::steady_clock::time_point web_touch_started_{};
+	bool web_touch_can_tap_ = false;
+#endif
 	void clear_dragging(const SDL_MouseButtonEvent& event, bool browse);
 	void clear_drag_from_hex();
 	void init_dragging(bool& dragging_flag);

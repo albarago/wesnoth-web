@@ -228,7 +228,9 @@ std::string os_version()
 	}
 #endif
 
-#if defined(__APPLE__)
+#if defined(__EMSCRIPTEN__)
+	return _("operating_system^Web browser (Emscripten)");
+#elif defined(__APPLE__)
 
 	//
 	// Standard Mac OS X version

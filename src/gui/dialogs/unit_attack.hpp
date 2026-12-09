@@ -33,6 +33,9 @@ public:
 
 	/***** ***** ***** setters / getters for members ***** ****** *****/
 
+	/** Shows the hex the attacker approaches from in the dialog title. */
+	void show_approach(const map_location& hex) { approach_hex_ = hex; }
+
 	int get_selected_weapon() const
 	{
 		return selected_weapon_;
@@ -63,6 +66,7 @@ private:
 	int best_weapon_;
 
 	std::vector<gui2::widget_data> bc_widget_data_vector_;
+	map_location approach_hex_;
 };
 
 } // namespace dialogs

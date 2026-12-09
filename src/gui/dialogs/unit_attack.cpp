@@ -13,9 +13,13 @@
 	See the COPYING file for more details.
 */
 
+#define GETTEXT_DOMAIN "wesnoth-lib"
+
 #include "gui/dialogs/unit_attack.hpp"
 
 #include "color.hpp"
+#include "formula/string_utils.hpp"
+#include "gui/widgets/label.hpp"
 #include "gui/dialogs/attack_predictions.hpp"
 #include "gui/widgets/button.hpp"
 #include "gui/widgets/listbox.hpp"
@@ -57,6 +61,13 @@ void unit_attack::damage_calc_callback()
 
 void unit_attack::pre_show()
 {
+	if(approach_hex_.valid()) {
+		const map_location& hex = approach_hex_;
+		find_widget<label>("attack_title").set_label(VGETTEXT(
+			"Attack Enemy from hex $x,$y",
+			{{"x", std::to_string(hex.wml_x())}, {"y", std::to_string(hex.wml_y())}}));
+	}
+
 	connect_signal_mouse_left_click(
 			find_widget<button>("damage_calculation"),
 			std::bind(&unit_attack::damage_calc_callback, this));

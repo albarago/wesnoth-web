@@ -105,7 +105,7 @@ std::vector<language_def> get_languages(bool all=false);
 //will set string_table to be populated with data from that locale.
 //locale may be either the full name of the language, like 'English',
 //or the 2-letter version, like 'en'.
-void set_language(const language_def& locale);
+bool set_language(const language_def& locale);
 
 //function which returns the name of the language currently used
 const language_def& get_language();

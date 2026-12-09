@@ -1,0 +1,99 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "wesnoth-dependencies",
+  "version": "0.0.1",
+  "builtin-baseline": "52f93a645e9f4d4141c32f5bab12575278548367",
+  "dependencies": [
+    "sdl3",
+    {
+      "name": "sdl3-image",
+      "features": [
+        "jpeg",
+        "png",
+        "webp"
+      ],
+      "platform": "!emscripten"
+    },
+    {
+      "name": "sdl3-image",
+      "features": [
+        "png",
+        "webp"
+      ],
+      "platform": "emscripten"
+    },
+    "libwebp",
+    {
+      "name": "sdl3-mixer",
+      "features": [
+        "libvorbis",
+        "opusfile"
+      ]
+    },
+    "bzip2",
+    "zlib",
+    "pango",
+    "cairo",
+    "fontconfig",
+    "libvorbis",
+    "libogg",
+    "openssl",
+    "boost-filesystem",
+    "boost-graph",
+    "boost-iostreams",
+    {
+      "name": "boost-locale",
+      "features": [
+        "icu"
+      ]
+    },
+    "boost-random",
+    {
+      "name": "boost-regex",
+      "features": [
+        "icu"
+      ]
+    },
+    "boost-asio",
+    "boost-program-options",
+    "boost-system",
+    "boost-bimap",
+    "boost-math",
+    "boost-logic",
+    "boost-format",
+    "boost-scope-exit",
+    "boost-circular-buffer",
+    "boost-ptr-container",
+    "boost-spirit",
+    "boost-test",
+    {
+      "name": "boost-process",
+      "platform": "!emscripten"
+    },
+    "boost-multi-array",
+    {
+      "name": "boost-coroutine",
+      "platform": "!emscripten"
+    },
+    {
+      "name": "curl",
+      "features": [
+        "openssl"
+      ]
+    },
+    {
+      "name": "pkgconf",
+      "platform": "windows"
+    }
+  ],
+  "overrides": [
+    {
+      "name": "sdl3",
+      "version": "3.4.0"
+    },
+    {
+      "name": "sdl3-image",
+      "version": "3.4.0"
+    }
+  ]
+}

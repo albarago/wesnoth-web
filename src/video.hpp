@@ -123,6 +123,28 @@ point current_resolution();
 /** Returns the list of available screen resolutions. */
 std::vector<point> get_available_resolutions(bool include_current = false);
 
+#ifdef __EMSCRIPTEN__
+/** Browser only: whether the page is currently in browser fullscreen. */
+bool is_fullscreen();
+
+/**
+ * Browser only: the automatic ("fit") presentation size for the current
+ * viewport, i.e. the maximum Preferences mode.
+ *
+ * Desktop browsers use the whole viewport; touch phones use the largest
+ * 16:9 size inside it. This is the size shown on the page. The engine lays
+ * out on a logical surface of at least 1280x720 scaled into it, because
+ * stock GUI2 dialogs cannot be sized below that (e.g. 860x560, 800x616).
+ */
+point browser_fit_resolution();
+
+/**
+ * Browser only: re-apply the resolution policy if the viewport or
+ * fullscreen state changed since the last call. Called from events::pump.
+ */
+void sync_browser_viewport();
+#endif
+
 /** The current video driver in use, or else "<not initialized>". */
 std::string current_driver();
 

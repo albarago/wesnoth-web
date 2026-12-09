@@ -196,7 +196,7 @@ bool uninstall_local_addons()
 
 		if(have_addon_pbl_info(id) || have_addon_in_vcs_tree(id)) {
 			skipped_names.insert(name);
-		} else if(remove_local_addon(id)) {
+		} else if(uninstall_local_addon(id)) {
 			succeeded_names.insert(name);
 		} else {
 			failed_names.insert(name);
@@ -315,7 +315,7 @@ bool ad_hoc_addon_fetch_session(const std::vector<std::string>& addon_ids)
 				addons_client::install_result res = client.install_addon_with_checks(addons, addon);
 				return_value = return_value && (res.outcome == addons_client::install_outcome::success);
 			} else {
-				if(!return_value) {
+				if(os.tellp() > 0) {
 					os << ", ";
 				}
 				os << addon_id;
@@ -323,7 +323,7 @@ bool ad_hoc_addon_fetch_session(const std::vector<std::string>& addon_ids)
 			}
 		}
 
-		if(!return_value) {
+		if(!os.str().empty()) {
 			utils::string_map symbols;
 			symbols["addon_ids"] = os.str();
 			gui2::show_error_message(VGETTEXT("Could not find add-ons matching the ids $addon_ids on the add-on server.", symbols));

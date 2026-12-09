@@ -25,6 +25,9 @@
 #include "utils/rate_counter.hpp"
 
 #include <SDL3_mixer/SDL_mixer.h>
+#ifdef __EMSCRIPTEN__
+#include "sound_emscripten.hpp"
+#endif
 
 #include <algorithm>
 #include <list>
@@ -92,6 +95,60 @@ const auto timer_channels        = utils::span{channel_pool}.subspan<2, 1>();
 const auto positional_channels   = utils::span{channel_pool}.subspan<3, 8>();
 const auto UI_channels           = utils::span{channel_pool}.subspan<11, 2>();
 const auto SFX_channels          = utils::span{channel_pool}.subspan<13, 19>();
+
+#ifdef __EMSCRIPTEN__
+// Browser build: music and sound effects play through the Web Audio API
+// (sound_emscripten.cpp), which keeps playing while the main thread is busy.
+// The SDL mixer stays initialized and its tag gains are still set, so the
+// volume getters are unchanged.
+
+/** Web Audio group index (see the channel layout in sound_emscripten.cpp). */
+int web_sfx_group(sound_tracks::type group)
+{
+	switch(group) {
+	case sound_tracks::type::sound_source:
+		return 0;
+	case sound_tracks::type::sound_bell:
+		return 1;
+	case sound_tracks::type::sound_timer:
+		return 2;
+	case sound_tracks::type::sound_ui:
+		return 3;
+	default:
+		return 4;
+	}
+}
+
+/** Web Audio volume on the SDL 0-128 scale. */
+int web_volume(float gain)
+{
+	return std::clamp(static_cast<int>(gain * 128.f + 0.5f), 0, 128);
+}
+
+/** Web Audio channel playing each sound source. */
+std::map<unsigned int, int> web_soundsource_channels;
+
+/** Forget sound sources whose Web Audio channel has finished. */
+void web_drain_finished()
+{
+	int ch;
+	while((ch = emscripten::sfx::drain_finished()) >= 0) {
+		for(auto it = web_soundsource_channels.begin(); it != web_soundsource_channels.end();) {
+			if(it->second == ch) {
+				it = web_soundsource_channels.erase(it);
+			} else {
+				++it;
+			}
+		}
+	}
+}
+
+void web_halt_group(sound_tracks::type group)
+{
+	emscripten::sfx::halt_group(web_sfx_group(group));
+	web_drain_finished();
+}
+#endif
 
 class audio_cache
 {
@@ -509,6 +566,14 @@ bool init_sound()
 
 void close_sound()
 {
+#ifdef __EMSCRIPTEN__
+	emscripten::halt();
+	for(int group = 0; group < 5; ++group) {
+		emscripten::sfx::halt_group(group);
+	}
+	web_drain_finished();
+	web_soundsource_channels.clear();
+#endif
 	if(mixer) {
 		MIX_StopAllTracks(mixer, 0);
 		channel_pool = {};
@@ -536,13 +601,21 @@ void close_sound()
 void stop_music()
 {
 	if(mixer) {
+#ifdef __EMSCRIPTEN__
+		emscripten::fade_out(500);
+#else
 		MIX_StopTag(mixer, sound_tracks::music, 500);
+#endif
 	}
 }
 
 void stop_sound()
 {
 	if(mixer) {
+#ifdef __EMSCRIPTEN__
+		web_halt_group(sound_tracks::type::sound_source);
+		web_halt_group(sound_tracks::type::sound_fx);
+#endif
 		MIX_StopTag(mixer, sound_tracks::sound_source, 0);
 		MIX_StopTag(mixer, sound_tracks::sound_fx, 0);
 	}
@@ -554,6 +627,10 @@ void stop_sound()
 void stop_bell()
 {
 	if(mixer) {
+#ifdef __EMSCRIPTEN__
+		web_halt_group(sound_tracks::type::sound_bell);
+		web_halt_group(sound_tracks::type::sound_timer);
+#endif
 		MIX_StopTag(mixer, sound_tracks::sound_bell, 0);
 		MIX_StopTag(mixer, sound_tracks::sound_timer, 0);
 	}
@@ -562,6 +639,9 @@ void stop_bell()
 void stop_UI_sound()
 {
 	if(mixer) {
+#ifdef __EMSCRIPTEN__
+		web_halt_group(sound_tracks::type::sound_ui);
+#endif
 		MIX_StopTag(mixer, sound_tracks::sound_ui, 0);
 	}
 }
@@ -569,7 +649,11 @@ void stop_UI_sound()
 void restart_music()
 {
 	if(mixer) {
+#ifdef __EMSCRIPTEN__
+		emscripten::resume();
+#else
 		MIX_ResumeTag(mixer, sound_tracks::music);
+#endif
 	}
 }
 
@@ -654,6 +738,16 @@ void play_new_music()
 		fading_time = 0ms;
 	}
 
+#ifdef __EMSCRIPTEN__
+	{
+		const std::vector<uint8_t> bytes = filesystem::read_file_binary(filename);
+		if(bytes.empty()) {
+			ERR_AUDIO << "Could not read music file '" << filename << "'";
+			return;
+		}
+		emscripten::play(filename.c_str(), bytes.data(), bytes.size(), static_cast<int>(fading_time.count()));
+	}
+#else
 	// Halt any existing music.
 	// If we don't do this SDL_Mixer blocks everything until fade out is complete.
 	// Do not remove this without ensuring that it does not block.
@@ -671,6 +765,7 @@ void play_new_music()
 	if(!MIX_PlayTrack(music_channels[0], props)) {
 		ERR_AUDIO << "Could not play music: " << SDL_GetError() << " " << filename << " ";
 	}
+#endif
 
 	want_new_music = false;
 }
@@ -737,7 +832,11 @@ void play_music_config(const config& music_node, bool allow_interrupt_current_tr
 
 void music_thinker::process()
 {
+#ifdef __EMSCRIPTEN__
+	if(emscripten::is_fading()) {
+#else
 	if(MIX_GetTrackFadeFrames(music_channels[0]) != 0) {
+#endif
 		// Do not block everything while fading.
 		return;
 	}
@@ -746,8 +845,14 @@ void music_thinker::process()
 		// TODO: rethink the music_thinker design, especially the use of fade_out_time
 		auto now = std::chrono::steady_clock::now();
 
+#ifdef __EMSCRIPTEN__
+		// A suspended AudioContext still reports the track as playing.
+		bool is_playing = emscripten::is_playing();
+		bool is_paused = false;
+#else
 		bool is_playing = MIX_TrackPlaying(music_channels[0]);
 		bool is_paused = MIX_TrackPaused(music_channels[0]);
+#endif
 		if(!music_start_time && !playlist.empty() && !is_playing && !is_paused) {
 			// Pick next track, add ending time to its start time.
 			set_current_track(choose_track());
@@ -761,10 +866,17 @@ void music_thinker::process()
 		}
 
 		if(want_new_music) {
+#ifdef __EMSCRIPTEN__
+			if(emscripten::is_playing()) {
+				emscripten::fade_out(static_cast<int>(fade_out_time.count()));
+				return;
+			}
+#else
 			if(MIX_TrackPlaying(music_channels[0])) {
 				MIX_StopTrack(music_channels[0], MIX_TrackMSToFrames(music_channels[0], fade_out_time.count()));
 				return;
 			}
+#endif
 
 			play_new_music();
 		}
@@ -781,13 +893,24 @@ void music_muter::handle_window_event(const SDL_Event& event)
 {
 	if(prefs::get().stop_music_in_background() && prefs::get().music_on()) {
 		if(event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
+#ifdef __EMSCRIPTEN__
+			emscripten::resume();
+#else
 			MIX_ResumeTrack(music_channels[0]);
+#endif
 			DBG_AUDIO << "resuming music";
 		} else if(event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+#ifdef __EMSCRIPTEN__
+			if(emscripten::is_playing()) {
+				emscripten::pause();
+				DBG_AUDIO << "pausing music";
+			}
+#else
 			if(MIX_TrackPlaying(music_channels[0])) {
 				MIX_PauseTrack(music_channels[0]);
 				DBG_AUDIO << "pausing music";
 			}
+#endif
 		}
 	}
 }
@@ -832,6 +955,18 @@ void write_music_play_list(config& snapshot)
 
 void reposition_sound(unsigned id, unsigned int distance)
 {
+#ifdef __EMSCRIPTEN__
+	web_drain_finished();
+	if(const auto it = web_soundsource_channels.find(id); it != web_soundsource_channels.end()) {
+		if(distance >= static_cast<unsigned>(distance_silent)) {
+			emscripten::sfx::halt_channel(it->second);
+			web_soundsource_channels.erase(it);
+		} else {
+			emscripten::sfx::set_distance(it->second, static_cast<int>(distance));
+		}
+	}
+	return;
+#endif
 	if(MIX_Track* track = get_positional_channel(id)) {
 		if(distance == distance_silent) {
 			MIX_StopTrack(track, 0);
@@ -847,6 +982,10 @@ void reposition_sound(unsigned id, unsigned int distance)
 
 bool is_sound_playing(int id)
 {
+#ifdef __EMSCRIPTEN__
+	web_drain_finished();
+	return web_soundsource_channels.count(static_cast<unsigned int>(id)) != 0;
+#endif
 	MIX_Track* track = get_positional_channel(id);
 	return track && MIX_TrackPlaying(track);
 }
@@ -858,6 +997,7 @@ void stop_sound(unsigned id)
 
 namespace
 {
+#ifndef __EMSCRIPTEN__
 MIX_Track* find_free_channel(sound_tracks::type group)
 {
 	const auto search = [](const auto& span) -> MIX_Track* {
@@ -887,6 +1027,7 @@ MIX_Track* find_free_channel(sound_tracks::type group)
 		return nullptr;
 	}
 }
+#endif
 
 void play_sound_internal(const std::string& files,
 		sound_tracks::type group,
@@ -910,12 +1051,22 @@ void play_sound_internal(const std::string& files,
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	web_drain_finished();
+	const int web_group = web_sfx_group(group);
+	const int web_channel = emscripten::sfx::find_free_channel(web_group);
+	if(web_channel < 0) {
+		LOG_AUDIO << "All Web Audio channels for sound group(" << sound_tracks::get_string(group) << ") are busy, skipping.";
+		return;
+	}
+#else
 	// find a free track in the desired group
 	MIX_Track* free_channel = find_free_channel(group);
 	if(!free_channel) {
 		LOG_AUDIO << "All tracks dedicated to sound group(" << sound_tracks::get_string(group) << ") are busy, skipping.";
 		return;
 	}
+#endif
 
 	std::string file = pick_one(files);
 	const auto filename = filesystem::get_binary_file_location("sounds", file);
@@ -926,6 +1077,19 @@ void play_sound_internal(const std::string& files,
 	const auto localized = filesystem::get_localized_path(filename.value_or(""));
 	std::string real_path = localized.value_or(filename.value());
 
+#ifdef __EMSCRIPTEN__
+	const std::vector<uint8_t> bytes = filesystem::read_file_binary(real_path);
+	if(bytes.empty()) {
+		ERR_AUDIO << "Could not read sound file '" << real_path << "'";
+		return;
+	}
+	emscripten::sfx::play(real_path.c_str(), bytes.data(), bytes.size(),
+		web_channel, web_group, static_cast<int>(distance), static_cast<int>(repeats),
+		static_cast<int>(fadein_ticks.count()), static_cast<int>(loop_ticks.count()));
+	if(group == sound_tracks::type::sound_source) {
+		web_soundsource_channels[soundsource_id] = web_channel;
+	}
+#else
 	MIX_Point3D pos;
 	pos.x = 0;
 	pos.y = distance;
@@ -965,6 +1129,7 @@ void play_sound_internal(const std::string& files,
 			soundsource_map.erase(*static_cast<unsigned int*>(userdata));
 		}, key);
 	}
+#endif
 }
 
 /** Clamp gain value to a sensible (albeit arbitrary) range. */
@@ -1026,6 +1191,9 @@ void set_music_volume(volume vol)
 {
 	if(mixer) {
 		MIX_SetTagGain(mixer, sound_tracks::music, clamp_gain(vol));
+#ifdef __EMSCRIPTEN__
+		emscripten::set_volume(web_volume(clamp_gain(vol)));
+#endif
 	}
 }
 
@@ -1046,6 +1214,10 @@ void set_sound_volume(volume vol)
 
 		MIX_SetTagGain(mixer, sound_tracks::sound_source, vol);
 		MIX_SetTagGain(mixer, sound_tracks::sound_fx, vol);
+#ifdef __EMSCRIPTEN__
+		emscripten::sfx::set_group_volume(web_sfx_group(sound_tracks::type::sound_source), web_volume(vol));
+		emscripten::sfx::set_group_volume(web_sfx_group(sound_tracks::type::sound_fx), web_volume(vol));
+#endif
 	}
 }
 
@@ -1059,6 +1231,10 @@ void set_bell_volume(volume vol)
 
 		MIX_SetTagGain(mixer, sound_tracks::sound_bell, vol);
 		MIX_SetTagGain(mixer, sound_tracks::sound_timer, vol);
+#ifdef __EMSCRIPTEN__
+		emscripten::sfx::set_group_volume(web_sfx_group(sound_tracks::type::sound_bell), web_volume(vol));
+		emscripten::sfx::set_group_volume(web_sfx_group(sound_tracks::type::sound_timer), web_volume(vol));
+#endif
 	}
 }
 
@@ -1066,6 +1242,9 @@ void set_UI_volume(volume vol)
 {
 	if(mixer) {
 		MIX_SetTagGain(mixer, sound_tracks::sound_ui, clamp_gain(vol));
+#ifdef __EMSCRIPTEN__
+		emscripten::sfx::set_group_volume(web_sfx_group(sound_tracks::type::sound_ui), web_volume(clamp_gain(vol)));
+#endif
 	}
 }
 

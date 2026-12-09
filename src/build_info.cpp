@@ -311,7 +311,11 @@ const std::string empty_version = "";
 
 std::string build_arch()
 {
-#if BOOST_ARCH_X86_64
+#if defined(__wasm32__)
+	return "wasm32";
+#elif defined(__wasm64__)
+	return "wasm64";
+#elif BOOST_ARCH_X86_64
 	return "x86_64";
 #elif BOOST_ARCH_X86_32
 	return "x86";

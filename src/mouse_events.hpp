@@ -68,7 +68,8 @@ public:
 
 	// show the attack dialog and return the choice made
 	// which can be invalid if 'cancel' was used
-	int show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc, const map_location& attacker_src);
+	int show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc, const map_location& attacker_src,
+		bool show_approach = false);
 	// wrapper to catch bad_alloc so this should be called
 	void attack_enemy(const map_location& attacker_loc, const map_location& defender_loc, int choice);
 
@@ -84,6 +85,9 @@ public:
 	void teleport_action();
 
 	void touch_action(const map_location hex, bool browse) override;
+#ifdef __EMSCRIPTEN__
+	void web_touch_tap(const map_location& hex, bool browse) override;
+#endif
 
 	void select_or_action(bool browse);
 	void select_teleport();
@@ -155,6 +159,10 @@ protected:
 	const unit* find_unit_nonowning(const map_location& hex) const;
 	bool unit_in_cycle(const unit_map::const_iterator& it);
 private:
+	void move_action(bool browse, const map_location& attack_from);
+#ifdef __EMSCRIPTEN__
+	map_location web_touch_attack_from(const map_location& enemy, const unit& attacker);
+#endif
 	team &current_team();
 
 	// Some common code from mouse_motion and touch_motion.

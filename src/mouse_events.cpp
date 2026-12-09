@@ -49,6 +49,7 @@
 #include <cassert>     // for assert
 #include <new>         // for bad_alloc
 #include <string>      // for string, operator<<, etc
+#include <tuple>
 
 static lg::log_domain log_engine("engine");
 #define ERR_NG LOG_STREAM(err, log_engine)
@@ -940,6 +941,11 @@ void mouse_handler::select_or_action(bool browse)
 
 void mouse_handler::move_action(bool browse)
 {
+	move_action(browse, map_location());
+}
+
+void mouse_handler::move_action(bool browse, const map_location& tap_attack_from)
+{
 	// Lock whiteboard activation state to avoid problems due to
 	// its changing while an animation takes place.
 	wb::whiteboard_lock wb_lock = pc_.get_whiteboard()->get_activation_state_lock();
@@ -977,7 +983,7 @@ void mouse_handler::move_action(bool browse)
 
 		src = selected_hex_;
 		orig_paths = current_paths_;
-		attack_from = current_unit_attacks_from(hex);
+		attack_from = tap_attack_from.valid() ? tap_attack_from : current_unit_attacks_from(hex);
 	} // end planned unit map scope
 
 	// See if the teleport option is toggled
@@ -996,7 +1002,7 @@ void mouse_handler::move_action(bool browse)
 				int choice = -1;
 				{
 					wb::future_map_if_active planned_unit_map; // start planned unit map scope
-					choice = show_attack_dialog(attack_from, clicked_u->get_location(), src);
+					choice = show_attack_dialog(attack_from, clicked_u->get_location(), src, tap_attack_from.valid());
 				} // end planned unit map scope
 
 				if(choice >= 0) {
@@ -1027,7 +1033,7 @@ void mouse_handler::move_action(bool browse)
 
 					// block where we temporary move the unit
 					{
-						choice = show_attack_dialog(attack_from, clicked_u->get_location(), src);
+						choice = show_attack_dialog(attack_from, clicked_u->get_location(), src, tap_attack_from.valid());
 					}
 
 					if(choice < 0) {
@@ -1135,7 +1141,12 @@ void mouse_handler::move_action(bool browse)
 void mouse_handler::touch_action(const map_location touched_hex, bool browse)
 {
 	unit_map::iterator unit = find_unit(touched_hex);
-#ifdef __ANDROID__
+#if defined(__EMSCRIPTEN__)
+	if(!gui().view_locked() && unit && !unit->get_hidden()
+	   && unit->side() == side_num_ && touched_hex != selected_hex_) {
+		select_hex(touched_hex, browse);
+	}
+#elif defined(__ANDROID__)
 	if(touched_hex.valid() && unit.valid() && !unit->get_hidden()) {
 		if(touched_hex == selected_hex_) {
 			deselect_hex();
@@ -1152,6 +1163,92 @@ void mouse_handler::touch_action(const map_location touched_hex, bool browse)
 	}
 #endif
 }
+
+#ifdef __EMSCRIPTEN__
+map_location mouse_handler::web_touch_attack_from(const map_location& enemy, const unit& attacker)
+{
+	// Keep the engine's eligibility checks for side, turn and attacks left.
+	if(!current_unit_attacks_from(enemy).valid()) {
+		return {};
+	}
+	const auto& map = pc_.get_map();
+	map_location best;
+	std::tuple<int, int> best_rating;
+	for(const auto& hex : get_adjacent_tiles(enemy)) {
+		if(!map.on_board(hex) || (hex != selected_hex_ && find_unit(hex))
+		   || !current_paths_.destinations.contains(hex)) {
+			continue;
+		}
+		int cost = 0;
+		if(hex != selected_hex_) {
+			const auto route = get_route(&attacker, hex, gui().viewing_team());
+			const auto end = route.marks.find(hex);
+			if(end == route.marks.end() || end->second.turns != 1) {
+				continue;
+			}
+			cost = route.move_cost;
+		}
+		// Lower defense modifier means a lower chance of being hit.
+		const auto rating = std::make_tuple(cost, attacker.defense_modifier(map.get_terrain(hex), hex));
+		if(!best.valid() || rating < best_rating) {
+			best = hex;
+			best_rating = rating;
+		}
+	}
+	return best;
+}
+
+void mouse_handler::web_touch_tap(const map_location& hex, bool browse)
+{
+	if(gui().view_locked() || !pc_.get_map().on_board(hex) || hex == selected_hex_) {
+		return;
+	}
+	map_location attack_from;
+	{
+		wb::future_map_if_active planned_unit_map;
+		const auto target = find_unit(hex);
+		const auto selected = find_unit(selected_hex_);
+		if(!selected || selected->side() != side_num_) {
+			if(target && !target->get_hidden()) {
+				select_hex(hex, browse);
+			}
+			return;
+		}
+		if((browse && !pc_.get_whiteboard()->is_active()) || selected->incapacitated()) {
+			return;
+		}
+		if(target) {
+			attack_from = web_touch_attack_from(hex, *selected);
+			if(!attack_from.valid()) {
+				return;
+			}
+		}
+		const auto destination = attack_from.valid() ? attack_from : hex;
+		if(destination != selected_hex_) {
+			if(!current_paths_.destinations.contains(destination)) {
+				return;
+			}
+			auto route = get_route(&*selected, destination, gui().viewing_team());
+			const auto end = route.marks.find(destination);
+			if(end == route.marks.end() || end->second.turns != 1) {
+				return;
+			}
+			current_route_ = route;
+			gui().set_route(&current_route_);
+			pc_.get_whiteboard()->create_temp_move();
+		} else {
+			current_route_.steps.clear();
+			gui().set_route(nullptr);
+		}
+		last_hex_ = hex;
+		gui().highlight_hex(hex);
+		if(attack_from.valid()) {
+			gui().set_attack_indicator(attack_from, hex);
+		}
+	}
+	move_action(browse, attack_from);
+}
+#endif
 
 void mouse_handler::select_hex(const map_location& hex, const bool browse, const bool highlight, const bool fire_event, const bool force_unhighlight)
 {
@@ -1421,7 +1518,8 @@ int mouse_handler::fill_weapon_choices(
 	return best;
 }
 
-int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc, const map_location& attacker_src)
+int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const map_location& defender_loc, const map_location& attacker_src,
+		bool show_approach)
 {
 	game_board& board = pc_.gamestate().board_;
 	unit_map::iterator attacker;
@@ -1602,6 +1700,9 @@ int mouse_handler::show_attack_dialog(const map_location& attacker_loc, const ma
 	}
 	// bc_widget_data_vector won't be empty when it reaches here.
 	gui2::dialogs::unit_attack dlg(attacker, defender, std::move(bc_vector), best, bc_widget_data_vector);
+	if(show_approach) {
+		dlg.show_approach(attacker_loc);
+	}
 
 	if(dlg.show()) {
 		return dlg.get_selected_weapon();

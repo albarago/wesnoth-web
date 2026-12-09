@@ -43,6 +43,9 @@
 #include "utils/optimer.hpp"
 #include "video.hpp" // only for faked
 
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include <iomanip>
 
 static lg::log_domain log_engine("engine");
@@ -391,6 +394,16 @@ bool savegame::save_game(const std::string& filename)
 		// the came campaign, for example).
 		save_index_manager_->rebuild(filename_);
 
+#ifdef __EMSCRIPTEN__
+		if(show_confirmation_) {
+			if(!filesystem::emscripten::syncfs_and_wait()) {
+				throw game::save_game_failed(_("Could not save to browser storage. Keep this tab open and try saving again."));
+			}
+		} else {
+			filesystem::emscripten::syncfs();
+		}
+#endif
+
 		// Log time before showing the confirmation
 		timer.reset();
 
@@ -398,7 +411,6 @@ bool savegame::save_game(const std::string& filename)
 			gui2::show_transient_message(_("Saved"), _("The game has been saved."));
 		}
 
-		return true;
 	} catch(const game::save_game_failed& e) {
 		ERR_SAVE << error_message_ << e.message;
 		gui2::show_error_message(error_message_ + e.message);
@@ -407,6 +419,8 @@ bool savegame::save_game(const std::string& filename)
 		// maybe show a yes-no dialog for "disable autosaves now"?
 		return false;
 	};
+
+	return true;
 }
 
 void savegame::write_game_to_disk(const std::string& filename)

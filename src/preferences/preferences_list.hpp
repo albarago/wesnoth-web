@@ -56,6 +56,12 @@ struct preferences_list_defines
 	ADDPREF(auto_save_max)
 	/** how loud the turn bell sound is */
 	ADDPREF(bell_volume)
+	/** browser build only: whether the canvas follows the browser viewport */
+	ADDPREF(browser_resolution_fit)
+	/** browser build only: the manually chosen presentation width */
+	ADDPREF(browser_xresolution)
+	/** browser build only: the manually chosen presentation height */
+	ADDPREF(browser_yresolution)
 	/** whether to show the map before being given a side in online multiplayer */
 	ADDPREF(blindfold_replay)
 	/** the most recently selected RNG mode in the campaign selection dialog */
@@ -423,6 +429,9 @@ struct preferences_list_defines
 		auto_pixel_scale,
 		auto_save_max,
 		bell_volume,
+		browser_resolution_fit,
+		browser_xresolution,
+		browser_yresolution,
 		blindfold_replay,
 		campaign_rng_mode,
 		campaign_server,

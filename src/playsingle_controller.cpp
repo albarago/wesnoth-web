@@ -48,6 +48,7 @@
 #include "video.hpp"
 #include "wesnothd_connection_error.hpp"
 #include "whiteboard/manager.hpp"
+#include "utils/main_thread_sleep.hpp"
 
 #include <thread>
 
@@ -486,7 +487,7 @@ void playsingle_controller::play_idle_loop()
 	while(!should_return_to_play_side()) {
 		play_slice_catch();
 		using namespace std::chrono_literals;
-		std::this_thread::sleep_for(10ms);
+		utils::main_thread_sleep_for(10ms);
 	}
 }
 

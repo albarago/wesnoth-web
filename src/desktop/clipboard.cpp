@@ -17,6 +17,10 @@
 
 #include <SDL3/SDL_clipboard.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 namespace desktop {
 
 namespace clipboard {
@@ -24,6 +28,9 @@ namespace clipboard {
 void copy_to_clipboard(const std::string& text)
 {
 	SDL_SetClipboardText(text.c_str());
+#ifdef __EMSCRIPTEN__
+	EM_ASM({ if(window.wesnothCopyText) window.wesnothCopyText(UTF8ToString($0)); }, text.c_str());
+#endif
 }
 
 std::string copy_from_clipboard()

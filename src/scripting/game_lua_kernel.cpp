@@ -130,6 +130,7 @@
 
 #ifdef DEBUG_LUA
 #include "scripting/debug_lua.hpp"
+#include "utils/main_thread_sleep.hpp"
 #endif
 
 static lg::log_domain log_scripting_lua("scripting/lua");
@@ -4521,7 +4522,7 @@ int game_lua_kernel::intf_delay(lua_State *L)
 	const auto end_time = std::chrono::steady_clock::now() + delay;
 	do {
 		play_controller_.play_slice();
-		std::this_thread::sleep_for(10ms);
+		utils::main_thread_sleep_for(10ms);
 	} while (std::chrono::steady_clock::now() < end_time);
 	return 0;
 }

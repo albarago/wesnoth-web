@@ -25,6 +25,10 @@
 #include "language.hpp"
 #include "preferences/preferences.hpp"
 #include "serialization/markup.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#include "gui/dialogs/message.hpp"
+#endif
 
 namespace gui2::dialogs
 {
@@ -140,8 +144,19 @@ void language_selection::post_show()
 
 		assert(res != -1);
 
-		::set_language(langs_[res]);
+		if(!::set_language(langs_[res])) {
+#ifdef __EMSCRIPTEN__
+			gui2::show_error_message(_("The language download failed. Please try again."));
+#endif
+			return;
+		}
 		prefs::get().set_locale(langs_[res].localename);
+#ifdef __EMSCRIPTEN__
+		prefs::get().write_preferences();
+		if(!filesystem::emscripten::syncfs_and_wait()) {
+			gui2::show_error_message(_("The language changed, but the browser could not save your preference."));
+		}
+#endif
 	}
 }
 

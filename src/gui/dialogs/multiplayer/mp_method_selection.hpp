@@ -31,9 +31,19 @@ public:
 	{
 	}
 
+#ifdef __EMSCRIPTEN__
+	~mp_method_selection() override;
+#endif
+
 	choice get_choice() const;
 
 private:
+#ifdef __EMSCRIPTEN__
+	void layout() override;
+	void hide_registration_link();
+	bool registration_link_visible_ = false;
+#endif
+
 	virtual const std::string& window_id() const override;
 
 	virtual void pre_show() override;

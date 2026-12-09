@@ -106,11 +106,25 @@ preferences_dialog::preferences_dialog(const pref_constants::PREFERENCE_VIEW ini
 void preferences_dialog::set_resolution_list(menu_button& res_list)
 {
 	resolutions_ = video::get_available_resolutions(true);
+#ifdef __EMSCRIPTEN__
+	const bool browser_fullscreen = video::is_fullscreen();
+	find_widget<toggle_button>("fullscreen").set_value(browser_fullscreen);
+	res_list.set_active(!browser_fullscreen);
+	const point browser_fit = video::browser_fit_resolution();
+#endif
 
 	std::vector<config> options;
 	for(const point& res : resolutions_) {
 		config option;
 		option["label"] = formatter() << res.x << font::unicode_multiplication_sign << res.y;
+#ifdef __EMSCRIPTEN__
+		if(res == browser_fit) {
+			// The maximum item selects automatic sizing to the browser viewport.
+			option["details"] = markup::span_color("#777777", "(", _("Fit to window"), ")");
+			options.push_back(std::move(option));
+			continue;
+		}
+#endif
 
 		const int div = std::gcd(res.x, res.y);
 		const int x_ratio = res.x / div;
@@ -990,9 +1004,17 @@ void preferences_dialog::add_hotkey_callback(listbox& hotkeys)
 
 void preferences_dialog::default_hotkey_callback()
 {
+#ifdef __EMSCRIPTEN__
+	// clear_hotkeys restores the stock bindings and removes saved overrides.
+	// Do it before the transient message, whose modal loop yields to the browser.
+	prefs::get().clear_hotkeys();
+
+	gui2::show_transient_message(_("Hotkeys Reset"), _("All hotkeys have been reset to their default values."));
+#else
 	gui2::show_transient_message(_("Hotkeys Reset"), _("All hotkeys have been reset to their default values."));
 
 	prefs::get().clear_hotkeys();
+#endif
 
 	find_widget<text_box>("filter").set_value("");
 
@@ -1114,7 +1136,13 @@ void preferences_dialog::pre_show()
 	//
 	gui2::bind_default_status_label(find_widget<slider>("max_saves_slider"));
 	gui2::bind_default_status_label(find_widget<slider>("turbo_slider"));
+#ifdef __EMSCRIPTEN__
+	// The browser presents the canvas at a scale determined by the window size
+	// (video::get_max_pixel_scale() is 1, so the controls are disabled).
+	find_widget<label>("pixel_scale_slider_label").set_label(_("Fit to window"));
+#else
 	gui2::bind_default_status_label(find_widget<slider>("pixel_scale_slider"));
+#endif
 }
 
 // Special fullscreen callback
@@ -1126,7 +1154,9 @@ void preferences_dialog::fullscreen_toggle_callback()
 	menu_button& res_list = find_widget<menu_button>("resolution_set");
 
 	set_resolution_list(res_list);
+#ifndef __EMSCRIPTEN__
 	res_list.set_active(!ison);
+#endif
 }
 
 void preferences_dialog::fullscreen_entered_callback()
@@ -1136,7 +1166,9 @@ void preferences_dialog::fullscreen_entered_callback()
 	menu_button& res_list = find_widget<menu_button>("resolution_set");
 
 	set_resolution_list(res_list);
+#ifndef __EMSCRIPTEN__
 	res_list.set_active(false);
+#endif
 }
 
 void preferences_dialog::fullscreen_left_callback()
@@ -1146,7 +1178,9 @@ void preferences_dialog::fullscreen_left_callback()
 	menu_button& res_list = find_widget<menu_button>("resolution_set");
 
 	set_resolution_list(res_list);
+#ifndef __EMSCRIPTEN__
 	res_list.set_active(true);
+#endif
 }
 
 void preferences_dialog::handle_res_select()

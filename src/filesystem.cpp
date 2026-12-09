@@ -39,7 +39,7 @@
 #include <boost/iostreams/device/file_descriptor.hpp>
 #include <boost/iostreams/stream.hpp>
 
-#if !defined(_WIN32) && !defined(__APPLE__)
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
 
 #if BOOST_VERSION >= 108600
 #include <boost/process/v2/environment.hpp>
@@ -1017,6 +1017,9 @@ std::string get_exe_path()
 		ERR_FS << "Path to wesnoth executable is too long";
 		return get_cwd() + "/The Battle for Wesnoth";
 	}
+#elif defined(__EMSCRIPTEN__)
+	// The Wasm module has no executable on disk; data lives under the cwd.
+	return get_cwd() + "/wesnoth";
 #else
 	// first check /proc
 	if(bfs::exists("/proc/")) {

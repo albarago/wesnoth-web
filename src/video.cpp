@@ -46,6 +46,110 @@ extern "C" {
 }
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <algorithm>
+#include <cmath>
+#include <emscripten.h>
+
+// Browser viewport and fullscreen helpers. The engine owns the canvas
+// backing-store size (through SDL_SetWindowSize); the shell page only owns
+// how that canvas is presented (centering and CSS fit-down). These helpers
+// only report browser state and request fullscreen; they never resize the
+// canvas themselves.
+EM_JS(void, wesnoth_web_viewport_init, (), {
+	if (Module.wesnothViewport) return;
+	var vp = Module.wesnothViewport = { dirty: true, pending: false, density: window.devicePixelRatio };
+	var mark = function() { vp.dirty = true; };
+	var settle = function() { vp.pending = false; vp.dirty = true; vp.fullscreenChanged = true; };
+	window.addEventListener("resize", mark);
+	window.addEventListener("orientationchange", mark);
+	if (window.visualViewport) window.visualViewport.addEventListener("resize", mark);
+	if (screen.orientation && screen.orientation.addEventListener) {
+		screen.orientation.addEventListener("change", mark);
+	}
+	["fullscreenchange", "webkitfullscreenchange", "fullscreenerror", "webkitfullscreenerror"]
+		.forEach(function(name) { document.addEventListener(name, settle); });
+});
+
+EM_JS(int, wesnoth_web_viewport_take_dirty, (), {
+	var vp = Module.wesnothViewport;
+	if (!vp || (!vp.dirty && vp.density === window.devicePixelRatio)) return 0;
+	vp.dirty = false;
+	vp.density = window.devicePixelRatio;
+	return 1;
+});
+
+// The browser can reject fullscreen or exit via Esc without resizing the SDL surface.
+EM_JS(int, wesnoth_web_take_fullscreen_change, (), {
+	var vp = Module.wesnothViewport;
+	if (!vp || !vp.fullscreenChanged) return 0;
+	vp.fullscreenChanged = false;
+	return 1;
+});
+
+EM_JS(int, wesnoth_web_viewport_width, (), {
+	return Math.max(1, Math.floor(window.innerWidth || document.documentElement.clientWidth || 1));
+});
+
+EM_JS(int, wesnoth_web_viewport_height, (), {
+	return Math.max(1, Math.floor(window.innerHeight || document.documentElement.clientHeight || 1));
+});
+
+EM_JS(int, wesnoth_web_is_phone, (), {
+	var coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+	var touch = coarse || (navigator.maxTouchPoints || 0) > 0;
+	var shortSide = Math.min(screen.width || 0, screen.height || 0);
+	return touch && shortSide > 0 && shortSide < 600 ? 1 : 0;
+});
+
+EM_JS(int, wesnoth_web_wants_retina, (), {
+	return window.devicePixelRatio >= 1.5 &&
+		new URLSearchParams(window.location.search).get("retina") !== "0";
+});
+
+// SDL uses this value for the drawable, while its window size and input
+// coordinates stay in logical pixels. Only Wasm callers use this wrapper.
+static int web_output_scale = 1;
+extern "C" double __wrap_emscripten_get_device_pixel_ratio()
+{
+	return web_output_scale;
+}
+
+EM_JS(int, wesnoth_web_is_fullscreen, (), {
+	return (document.fullscreenElement || document.webkitFullscreenElement) ? 1 : 0;
+});
+
+EM_JS(int, wesnoth_web_fullscreen_pending, (), {
+	var vp = Module.wesnothViewport;
+	return vp && vp.pending ? 1 : 0;
+});
+
+EM_JS(void, wesnoth_web_request_fullscreen, (int on), {
+	var vp = Module.wesnothViewport;
+	if (!vp || typeof Module.wesnothSetPlayDisplay !== "function") return;
+	vp.pending = true;
+	Promise.resolve(Module.wesnothSetPlayDisplay(!!on)).finally(function() {
+		vp.pending = false;
+		vp.dirty = true;
+		vp.fullscreenChanged = true;
+	});
+});
+
+// Publish the CSS presentation size of the canvas. The shell's
+// presentCanvas() applies it (centered, fit into the viewport); without
+// the shell, set it directly. SDL maps pointer input from this CSS size to
+// the logical window (window->w / css width), exactly once.
+EM_JS(void, wesnoth_web_present, (int w, int h), {
+	Module.wesnothPresentSize = [w, h];
+	if (typeof Module.wesnothPresentCanvas === "function") {
+		Module.wesnothPresentCanvas();
+	} else if (Module.canvas) {
+		Module.canvas.style.width = w + "px";
+		Module.canvas.style.height = h + "px";
+	}
+});
+#endif
+
 static lg::log_domain log_display("display");
 #define LOG_DP LOG_STREAM(info, log_display)
 #define ERR_DP LOG_STREAM(err, log_display)
@@ -71,6 +175,135 @@ point game_canvas_size_ = {0, 0};
 int pixel_scale_ = 1;
 int max_scale_ = 1;
 rect input_area_ = {};
+
+#ifdef __EMSCRIPTEN__
+bool emscripten_direct_render_fallback_ = false;
+
+/*
+ * Browser sizing policy.
+ *
+ * Three sizes are kept apart:
+ *  - presentation: the CSS size of the canvas on the page, i.e. the mode the
+ *    user sees and picks in Preferences (Fit = the viewport; a phone's Fit is
+ *    the largest 16:9 inside it; a manual mode such as 800x540 is shown at
+ *    exactly that size, centered on black).
+ *  - logical: the SDL window size the engine uses for layout.
+ *    Stock GUI2 dialogs have fixed minima above the nominal
+ *    800x540 engine minimum (the title screen wants 860x560, Preferences
+ *    800x616), and a dialog that cannot be sized raises a WML exception that
+ *    ends the game. So the logical surface is the presentation scaled up
+ *    uniformly until it covers 1280x720 (the stock default size); larger
+ *    presentations use their own dimensions.
+ *  - drawable: the canvas backing store, at 1× or 2× the logical size.
+ */
+
+/** Presentation size currently applied (what the user sees). */
+point web_presentation_ = {0, 0};
+
+/** Smallest presentation offered (the 1.18 engine minimum, 800x540). */
+point web_min_presentation()
+{
+	return {800, 540};
+}
+
+/** Smallest logical layout surface: the engine's minimum window size. */
+point web_layout_floor()
+{
+	return {pref_constants::min_window_width, pref_constants::min_window_height};
+}
+
+point web_viewport()
+{
+	return {std::max(1, wesnoth_web_viewport_width()), std::max(1, wesnoth_web_viewport_height())};
+}
+
+/** Fit presentation: whole viewport on desktop, largest 16:9 on phones. */
+point web_fit_presentation()
+{
+	const point v = web_viewport();
+	if(wesnoth_web_is_phone()) {
+		int w = std::min(v.x, (v.y * 16) / 9);
+		w = std::max(16, w - w % 16);
+		return {w, (w * 9) / 16};
+	}
+	return v;
+}
+
+bool web_fit_mode()
+{
+	return prefs::get().browser_resolution_fit();
+}
+
+/** Presentation the policy wants now. A saved manual mode is never rewritten. */
+point web_target_presentation()
+{
+	const point fit = web_fit_presentation();
+	if(wesnoth_web_is_fullscreen() || web_fit_mode()) {
+		return fit;
+	}
+	const int mx = prefs::get().browser_xresolution();
+	const int my = prefs::get().browser_yresolution();
+	if(mx <= 0 || my <= 0) {
+		return fit;
+	}
+	// If the viewport has shrunk below the manual mode, show it scaled down
+	// uniformly (same aspect, so the logical surface does not change).
+	const point v = web_viewport();
+	const double s = std::min({1.0,
+		static_cast<double>(v.x) / mx, static_cast<double>(v.y) / my});
+	return {std::max(1, static_cast<int>(mx * s)), std::max(1, static_cast<int>(my * s))};
+}
+
+/**
+ * Logical surface for a mode: the mode itself if it covers the layout
+ * floor, otherwise the mode scaled up uniformly until it does.
+ */
+point web_logical_for(const point& mode)
+{
+	const point p{std::max(1, mode.x), std::max(1, mode.y)};
+	const point floor = web_layout_floor();
+	const double k = std::max({1.0,
+		static_cast<double>(floor.x) / p.x, static_cast<double>(floor.y) / p.y});
+	return {
+		// The small epsilon keeps exact multiples (688 * 1280/688) from
+		// rounding up a pixel.
+		std::max(floor.x, static_cast<int>(std::ceil(p.x * k - 1e-6))),
+		std::max(floor.y, static_cast<int>(std::ceil(p.y * k - 1e-6)))
+	};
+}
+
+struct web_layout
+{
+	point presentation;
+	point logical;
+};
+
+int web_scale_for(const point& logical)
+{
+	// Limit the main framebuffer to about 8 million pixels and keep each
+	// dimension within 4096 at 2×. Use the normal 1× surface for larger modes.
+	constexpr int max_dimension = 2048;
+	constexpr int max_logical_pixels = 2 * 1024 * 1024;
+	return logical.x <= max_dimension && logical.y <= max_dimension
+		&& logical.x * logical.y <= max_logical_pixels && wesnoth_web_wants_retina() ? 2 : 1;
+}
+
+web_layout web_target_layout()
+{
+	const point presentation = web_target_presentation();
+	// Lay out at the unscaled manual mode, so shrinking the page below it
+	// only rescales the presentation and never relayouts or clears.
+	point mode = presentation;
+	if(!wesnoth_web_is_fullscreen() && !web_fit_mode()) {
+		const int mx = prefs::get().browser_xresolution();
+		const int my = prefs::get().browser_yresolution();
+		if(mx > 0 && my > 0) {
+			mode = {mx, my};
+		}
+	}
+	return {presentation, web_logical_for(mode)};
+}
+#endif
 
 } // anon namespace
 
@@ -128,6 +361,9 @@ void deinit()
 	image::flush_cache();
 	render_texture_.reset();
 	current_render_target_.reset();
+#ifdef __EMSCRIPTEN__
+	emscripten_direct_render_fallback_ = false;
+#endif
 
 	// Destroy the window, and thus also the renderer.
 	window.reset();
@@ -208,7 +444,6 @@ bool update_test_framebuffer()
 
 	// The render texture is always the render target in this case.
 	force_render_target(render_texture_);
-
 	return changed;
 }
 
@@ -227,8 +462,16 @@ bool update_framebuffer()
 	// Make sure we're getting values from the native window.
 	SDL_SetRenderTarget(*window, nullptr);
 
-	// Find max valid pixel scale at current output size.
 	point osize(window->get_output_size());
+	point wsize(window->get_size());
+#ifdef __EMSCRIPTEN__
+	// The page sets the drawable density (web_output_scale); the logical
+	// surface is the window size itself (see web_target_layout).
+	const int scale = web_output_scale;
+	const point lsize = wsize;
+	max_scale_ = 1;
+#else
+	// Find max valid pixel scale at current output size.
 	max_scale_ = std::min(
 		osize.x / pref_constants::min_window_width,
 		osize.y / pref_constants::min_window_height);
@@ -250,15 +493,16 @@ bool update_framebuffer()
 	} else {
 		scale = std::min(max_scale_, prefs::get().pixel_scale());
 	}
+#endif
 	// Cache it for easy access.
 	if (pixel_scale_ != scale) {
 		pixel_scale_ = scale;
 		changed = true;
 	}
 
+#ifndef __EMSCRIPTEN__
 	// Update logical size if it doesn't match the current resolution and scale.
 	point lsize(window->get_logical_size());
-	point wsize(window->get_size());
 	if (lsize.x != osize.x / scale || lsize.y != osize.y / scale) {
 		if (!prefs::get().auto_pixel_scale() && scale < prefs::get().pixel_scale()) {
 			LOG_DP << "reducing pixel scale from desired "
@@ -281,6 +525,13 @@ bool update_framebuffer()
 		SDL_GetRenderScale(*window, &sx, &sy);
 		LOG_DP << "  render scale: " << sx << ", " << sy;
 	}
+#else
+	// SDL's web driver already maps pointer input from the CSS presentation
+	// size to window coordinates, which are the logical surface. Give the
+	// window view the matching scale so SDL_ConvertEventToRenderCoordinates
+	// undoes only the backing-store density.
+	window->set_logical_size(lsize);
+#endif
 	// Cache it for easy access
 	game_canvas_size_ = lsize;
 
@@ -298,7 +549,11 @@ bool update_framebuffer()
 			render_texture_.set_draw_size(lsize);
 		}
 	}
-	if (!render_texture_) {
+	if (!render_texture_
+#ifdef __EMSCRIPTEN__
+		&& !emscripten_direct_render_fallback_
+#endif
+	) {
 		LOG_DP << "creating offscreen render texture";
 		render_texture_.assign(SDL_CreateTexture(
 			*window,
@@ -309,10 +564,25 @@ bool update_framebuffer()
 		// This isn't really necessary, but might be nice to have attached
 		render_texture_.set_draw_size(lsize);
 		changed = true;
+#ifdef __EMSCRIPTEN__
+		if (!render_texture_) {
+			WRN_DP << "render texture creation failed on web, "
+			       << "falling back to direct window rendering";
+			emscripten_direct_render_fallback_ = true;
+		}
+#endif
 	}
 
 	// Assign the render texture now. It will be used for all drawing.
+#ifdef __EMSCRIPTEN__
+	if (emscripten_direct_render_fallback_) {
+		force_render_target({});
+	} else {
+		force_render_target(render_texture_);
+	}
+#else
 	force_render_target(render_texture_);
+#endif
 
 	// By default input area is the same as the window area.
 	input_area_ = {{}, wsize};
@@ -357,12 +627,28 @@ void init_window(bool hidden)
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 	desktop::apple::install_keyboard_dismiss_toolbar();
 #endif
+	uint32_t window_flags = 0;
+
+#ifdef __EMSCRIPTEN__
+	// The engine is the only owner of the canvas backing store. The window
+	// is deliberately not SDL_WINDOW_RESIZABLE: SDL's Emscripten backend
+	// would otherwise reset the backing store from CSS on every browser
+	// resize (clearing the frame even when the size is unchanged) and
+	// compete with this policy. Browser fullscreen is also handled here,
+	// not through SDL's canvas fullscreen strategy (which rescales the canvas).
+	wesnoth_web_viewport_init();
+	const web_layout layout = web_target_layout();
+	const int w = layout.logical.x;
+	const int h = layout.logical.y;
+	web_output_scale = web_scale_for(layout.logical);
+	window_flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+	// A browser page cannot start in fullscreen without a user gesture.
+	prefs::get().set_fullscreen(false);
+#else
 	// Dimensions
 	const point res = prefs::get().resolution();
 	const int w = res.x;
 	const int h = res.y;
-
-	uint32_t window_flags = 0;
 
 	// Add any more default flags here
 	window_flags |= SDL_WINDOW_RESIZABLE;
@@ -375,6 +661,7 @@ void init_window(bool hidden)
 	if(prefs::get().maximized()) {
 		window_flags |= SDL_WINDOW_MAXIMIZED;
 	}
+#endif
 
 	if(hidden) {
 		LOG_DP << "hiding main window";
@@ -400,6 +687,14 @@ void init_window(bool hidden)
 #endif
 
 	update_framebuffer();
+
+#ifdef __EMSCRIPTEN__
+	// Present only after SDL has created the window, so its creation-time
+	// CSS probe is unaffected by our presentation size.
+	web_presentation_ = layout.presentation;
+	wesnoth_web_present(web_presentation_.x, web_presentation_.y);
+	LOG_DP << "browser presentation " << web_presentation_ << ", logical " << layout.logical;
+#endif
 }
 
 bool has_window()
@@ -436,6 +731,11 @@ point game_canvas_size()
 
 point draw_size()
 {
+#ifdef __EMSCRIPTEN__
+	if (emscripten_direct_render_fallback_ && !current_render_target_) {
+		return game_canvas_size_;
+	}
+#endif
 	return current_render_target_.draw_size();
 }
 
@@ -453,6 +753,9 @@ point draw_offset()
 	// so we just have to base our calculation on the known behaviour.
 	point osize = output_size();
 	point dsize = draw_size();
+	if (dsize.x <= 0 || dsize.y <= 0) {
+		return {};
+	}
 	point scale = osize / dsize;
 	return (osize - (scale * dsize)) / 2;
 }
@@ -465,8 +768,13 @@ rect output_area()
 rect to_output(const rect& r)
 {
 	// Multiply r by integer scale, adding draw_offset to the position.
-	point dsize = current_render_target_.draw_size();
-	point osize = current_render_target_.get_raw_size();
+	point dsize = draw_size();
+	point osize = current_render_target_
+		? current_render_target_.get_raw_size()
+		: output_size();
+	if (dsize.x <= 0 || dsize.y <= 0 || osize.x <= 0 || osize.y <= 0) {
+		return r;
+	}
 	point pos = (r.origin() * (osize / dsize)) + draw_offset();
 	point size = r.size() * (osize / dsize);
 	return {pos, size};
@@ -521,14 +829,34 @@ float display_scaling()
 
 void force_render_target(const texture& t)
 {
-	if (!SDL_SetRenderTarget(get_renderer(), t)) {
+	texture target = t;
+#ifdef __EMSCRIPTEN__
+	if (emscripten_direct_render_fallback_ && target) {
+		target.reset();
+	}
+#endif
+	if (!SDL_SetRenderTarget(get_renderer(), target)) {
+#ifdef __EMSCRIPTEN__
+		if (target) {
+			WRN_DP << "failed to set render target on web; "
+			       << "falling back to direct window rendering";
+			WRN_DP << "last SDL error: " << SDL_GetError();
+			emscripten_direct_render_fallback_ = true;
+			render_texture_.reset();
+			if (SDL_SetRenderTarget(get_renderer(), nullptr)) {
+				current_render_target_ = {};
+				window->set_logical_size(game_canvas_size_);
+				return;
+			}
+		}
+#endif
 		ERR_DP << "failed to set render target to "
-			<< static_cast<void*>(t.get()) << ' '
-			<< t.draw_size() << " / " << t.get_raw_size();
+			<< static_cast<void*>(target.get()) << ' '
+			<< target.draw_size() << " / " << target.get_raw_size();
 		ERR_DP << "last SDL error: " << SDL_GetError();
 		throw error("failed to set render target");
 	}
-	current_render_target_ = t;
+	current_render_target_ = target;
 
 	if (testing_) {
 		return;
@@ -536,17 +864,17 @@ void force_render_target(const texture& t)
 
 	// The scale factor gets reset when the render target changes,
 	// so make sure it gets set back appropriately.
-	if (!t) {
+	if (!target) {
 		DBG_DP << "rendering to window / screen";
 		window->set_logical_size(game_canvas_size_);
-	} else if (t == render_texture_) {
+	} else if (target == render_texture_) {
 		DBG_DP << "rendering to primary buffer";
 		window->set_logical_size(game_canvas_size_);
 	} else {
 		DBG_DP << "rendering to custom target "
-			<< static_cast<void*>(t.get()) << ' '
-			<< t.draw_size() << " / " << t.get_raw_size();
-		window->set_logical_size(t.w(), t.h());
+			<< static_cast<void*>(target.get()) << ' '
+			<< target.draw_size() << " / " << target.get_raw_size();
+		window->set_logical_size(target.w(), target.h());
 	}
 }
 
@@ -562,7 +890,7 @@ void reset_render_target()
 
 texture get_render_target()
 {
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 	// This should always be up-to-date, but assert for sanity.
 	assert(current_render_target_ == SDL_GetRenderTarget(get_renderer()));
 #endif
@@ -583,6 +911,13 @@ void render_screen()
 		WRN_DP << "trying to render with no window";
 		return;
 	}
+
+#ifdef __EMSCRIPTEN__
+	if (emscripten_direct_render_fallback_) {
+		SDL_RenderPresent(*window);
+		return;
+	}
+#endif
 
 	// This should only ever be called when the main render texture is the
 	// current render target. It could be adapted otherwise... but let's not.
@@ -775,6 +1110,36 @@ std::vector<point> get_available_resolutions(const bool include_current)
 		return result;
 	}
 
+#ifdef __EMSCRIPTEN__
+	{
+		// Browser display modes are just the screen size, which can exceed
+		// the page viewport. Offer presentation sizes from the engine
+		// minimum (800x540) up to the automatic Fit size, which is the
+		// maximum item. These are what the user sees; the logical surface
+		// behind a small mode is larger (see web_logical_for).
+		static const point ladder[] = {
+			{800, 540}, {800, 600}, {960, 540}, {1024, 576}, {1024, 768}, {1152, 648},
+			{1280, 720}, {1280, 800}, {1280, 1024}, {1366, 768}, {1440, 900},
+			{1600, 900}, {1680, 1050}, {1920, 1080}, {1920, 1200},
+			{2560, 1440}, {2560, 1600}, {3840, 2160},
+		};
+		const point min_res = web_min_presentation();
+		const point fit = web_fit_presentation();
+		for(const point& p : ladder) {
+			if(p.x >= min_res.x && p.y >= min_res.y && p.x <= fit.x && p.y <= fit.y) {
+				result.push_back(p);
+			}
+		}
+		result.push_back(fit);
+		if(include_current) {
+			result.push_back(current_resolution());
+		}
+		std::sort(result.begin(), result.end());
+		result.erase(std::unique(result.begin(), result.end()), result.end());
+		return result;
+	}
+#endif
+
 	const int display_index = window->get_display_index();
 
 	int mode_count = 0;
@@ -821,8 +1186,95 @@ point current_resolution()
 	if (testing_) {
 		return test_resolution_;
 	}
+#ifdef __EMSCRIPTEN__
+	// The mode the user sees, not the (possibly larger) logical surface.
+	if(web_presentation_.x > 0 && web_presentation_.y > 0) {
+		return web_presentation_;
+	}
+#endif
 	return window->get_size();
 }
+
+#ifdef __EMSCRIPTEN__
+bool is_fullscreen()
+{
+	if (testing_) {
+		return true;
+	}
+	return wesnoth_web_is_fullscreen() != 0;
+}
+
+point browser_fit_resolution()
+{
+	return web_fit_presentation();
+}
+
+static void queue_browser_size_changed(const point& size)
+{
+	SDL_Event update{};
+	update.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+	update.window.windowID = window ? SDL_GetWindowID(*window) : 0;
+	update.window.data1 = size.x;
+	update.window.data2 = size.y;
+	SDL_PushEvent(&update);
+}
+
+/**
+ * Resize the drawable only when layout or density changes. A canvas resize
+ * clears the WebGL frame, so also update CSS presentation and redraw.
+ */
+static bool apply_browser_resolution()
+{
+	if(!window || headless_ || testing_) {
+		return false;
+	}
+	const web_layout layout = web_target_layout();
+	const int scale = web_scale_for(layout.logical);
+	const bool resized = point(window->get_size()) != layout.logical;
+	const bool density_changed = web_output_scale != scale;
+	bool changed = false;
+	if(resized || density_changed) {
+		LOG_DP << "browser layout " << layout.logical << " at " << scale << "x";
+		web_output_scale = scale;
+		window->set_size(layout.logical.x, layout.logical.y);
+		changed = true;
+	}
+	if(layout.presentation != web_presentation_) {
+		LOG_DP << "browser presentation " << web_presentation_ << " -> " << layout.presentation;
+		web_presentation_ = layout.presentation;
+		changed = true;
+	}
+	wesnoth_web_present(web_presentation_.x, web_presentation_.y);
+	update_framebuffer();
+	if(density_changed && !resized) {
+		// SDL only sends SIZE_CHANGED for an SDL window resize. GUI2 needs
+		// it for density changes too, to rebuild cached dialog textures.
+		queue_browser_size_changed(layout.logical);
+	}
+	// SDL's web backend never sends EXPOSED, so redraw explicitly.
+	draw_manager::invalidate_all();
+	return changed;
+}
+
+void sync_browser_viewport()
+{
+	if(!window || headless_ || testing_ || !wesnoth_web_viewport_take_dirty()) {
+		return;
+	}
+	// Keep the preference in step with the real browser state (Esc exit,
+	// denied request), but not while a request is still in flight.
+	if(!wesnoth_web_fullscreen_pending()) {
+		const bool fs = wesnoth_web_is_fullscreen() != 0;
+		if(fs != prefs::get().fullscreen()) {
+			prefs::get().set_fullscreen(fs);
+		}
+	}
+	apply_browser_resolution();
+	if(wesnoth_web_take_fullscreen_change()) {
+		queue_browser_size_changed(window->get_size());
+	}
+}
+#endif
 
 void set_fullscreen(bool fullscreen)
 {
@@ -830,6 +1282,13 @@ void set_fullscreen(bool fullscreen)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Fullscreen the page (not the canvas), so the same viewport policy and
+	// shell letterboxing apply; sync_browser_viewport() resizes on change.
+	if(window) {
+		wesnoth_web_request_fullscreen(fullscreen ? 1 : 0);
+	}
+#else
 	if (fullscreen) {
 		window->full_screen();
 	} else if (prefs::get().maximized()) {
@@ -839,6 +1298,7 @@ void set_fullscreen(bool fullscreen)
 		window->to_window();
 		window->restore();
 	}
+#endif
 
 	// Update the config value in any case.
 	prefs::get().set_fullscreen(fullscreen);
@@ -851,6 +1311,27 @@ void toggle_fullscreen()
 
 bool set_resolution(const point& resolution)
 {
+#ifdef __EMSCRIPTEN__
+	if(window && !headless_ && !testing_) {
+		// Choosing the maximum (Fit) item selects automatic mode; anything
+		// else is a manual mode that persists independently of later
+		// viewport clamping.
+		const bool was_fit = web_fit_mode();
+		const point fit = web_fit_presentation();
+		const bool fit_mode = resolution == fit;
+		prefs::get().set_browser_resolution_fit(fit_mode);
+		if(!fit_mode) {
+			const point min_res = web_min_presentation();
+			prefs::get().set_browser_xresolution(std::max(resolution.x, min_res.x));
+			prefs::get().set_browser_yresolution(std::max(resolution.y, min_res.y));
+		}
+		LOG_DP << "browser resolution mode " << (fit_mode ? "fit" : "manual")
+		       << " " << resolution;
+		const bool changed = apply_browser_resolution();
+		return changed || was_fit != fit_mode;
+	}
+#endif
+
 	if(resolution == current_resolution()) {
 		return false;
 	}

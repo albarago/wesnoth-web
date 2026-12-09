@@ -813,7 +813,9 @@ static int do_gameloop(commandline_options& cmdline_opts)
 
 	if(game_config::check_migration) {
 		game_config::check_migration = false;
+#ifndef __EMSCRIPTEN__
 		migrate_version_selection::execute();
+#endif
 	}
 
 	loading_screen::display([&res, &config_manager, &cmdline_opts]() {

@@ -24,7 +24,11 @@
 #include <array>
 #include <boost/algorithm/string.hpp>
 
+#ifdef __EMSCRIPTEN__
+const unsigned short default_campaignd_port = 15019;
+#else
 const unsigned short default_campaignd_port = 15020;
+#endif
 
 namespace
 {

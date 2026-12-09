@@ -24,6 +24,12 @@
 #include "gui/widgets/text_box.hpp"
 #include "preferences/preferences.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include "gui/core/event/handler.hpp"
+#include "video.hpp"
+#include <emscripten.h>
+#endif
+
 namespace gui2::dialogs
 {
 
@@ -31,6 +37,55 @@ REGISTER_DIALOG(mp_method_selection)
 
 /** Link to the wesnoth forum account registration page */
 static const std::string forum_registration_url = "https://forums.wesnoth.org/ucp.php?mode=register";
+
+#ifdef __EMSCRIPTEN__
+// A real link lets the browser handle the original click, tap or keypress.
+// SDL dispatches its button signal later, outside that browser event.
+void mp_method_selection::layout()
+{
+	const bool relayout = get_need_layout();
+	window::layout();
+	if(web_top_window() != this) {
+		hide_registration_link();
+		return;
+	}
+	if(registration_link_visible_ && !relayout) {
+		return;
+	}
+	const auto& reg = find_widget<button>("register");
+	const auto r = reg.get_rectangle();
+	const auto size = video::game_canvas_size();
+	if(size.x <= 0 || size.y <= 0 || r.w <= 0 || r.h <= 0
+			|| !reg.get_active() || reg.get_visible() != widget::visibility::visible) {
+		hide_registration_link();
+		return;
+	}
+	EM_ASM({
+		const a = document.getElementById("mp-registration");
+		a.href = UTF8ToString($0);
+		a.setAttribute("aria-label", UTF8ToString($1));
+		a.style.left = (100 * $2 / $6) + "%";
+		a.style.top = (100 * $3 / $7) + "%";
+		a.style.width = (100 * $4 / $6) + "%";
+		a.style.height = (100 * $5 / $7) + "%";
+		a.hidden = false;
+	}, forum_registration_url.c_str(), reg.get_label().c_str(), r.x, r.y, r.w, r.h, size.x, size.y);
+	registration_link_visible_ = true;
+}
+
+void mp_method_selection::hide_registration_link()
+{
+	if(registration_link_visible_) {
+		EM_ASM({ document.getElementById("mp-registration").hidden = true; });
+		registration_link_visible_ = false;
+	}
+}
+
+mp_method_selection::~mp_method_selection()
+{
+	hide_registration_link();
+}
+#endif
 
 void mp_method_selection::pre_show()
 {
@@ -50,12 +105,17 @@ void mp_method_selection::pre_show()
 	add_to_tab_order(list);
 	add_to_tab_order(user_widget);
 
+#ifndef __EMSCRIPTEN__
 	connect_signal_mouse_left_click(find_widget<button>("register"),
 		std::bind(&desktop::open_object, forum_registration_url));
+#endif
 }
 
 void mp_method_selection::post_show()
 {
+#ifdef __EMSCRIPTEN__
+	hide_registration_link();
+#endif
 	prefs::get().set_mp_connect_type(find_widget<listbox>("method_list").get_selected_row());
 
 	if(get_retval() == retval::OK) {
