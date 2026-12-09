@@ -1061,7 +1061,7 @@
               if (!response.ok) throw Error(`HTTP ${response.status}`);
               const catalogs = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
               for (const [path, encoded] of Object.entries(catalogs)) {
-                if (!/^[A-Za-z0-9_@]+\/LC_MESSAGES\/wesnoth(?:-[a-z]+)?\.mo$/.test(path)) throw Error('Invalid catalog path');
+                if (!/^[A-Za-z0-9_@]+\/LC_MESSAGES\/wesnoth(?:-[a-z0-9]+)?\.mo$/.test(path)) throw Error('Invalid catalog path');
                 const file = root + '/' + path;
                 FS.mkdirTree(file.slice(0, file.lastIndexOf('/')));
                 FS.writeFile(file, Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
