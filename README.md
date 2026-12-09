@@ -1,3 +1,11 @@
+# The Battle for Wesnoth 1.19.30 in the browser
+
+This is the development edition of the community browser port. The hosted engine uses `648562f52bb8`. Open the version chooser and select **Play Development**. [Play Wesnoth](https://wesnoth.monterrosa-audio.com/) · [Build this branch](utils/dockerbuilds/emscripten/README.md) · [Browser tests and results](https://github.com/albarago/wesnoth-web/tree/browser-1.18.8/browser/verification)
+
+Development keeps its saves and add-ons in separate storage within the same browser profile. Use **Export Saves** on the title screen to keep a ZIP backup. For the hosted development lobby, enter `127.0.0.1:15019` under **Multiplayer → Connect to Server**.
+
+## Upstream project
+
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 
 |Branch|CI status|
