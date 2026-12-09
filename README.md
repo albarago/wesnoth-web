@@ -1,8 +1,8 @@
 # The Battle for Wesnoth in the browser
 
-Play Wesnoth 1.18.8 in a browser, or build and run it on your own machine. This is a community-maintained fork. [Play the game](https://wesnoth.monterrosa-audio.com/) · [Build and test locally](browser/BUILD.md) · [Report a browser issue](https://github.com/albarago/wesnoth-web/issues)
+Play Stable 1.18.8 or Development 1.19.30 in a browser. This is a community-maintained fork. [Choose a version](https://wesnoth.monterrosa-audio.com/) · [Build and test locally](browser/BUILD.md) · [Report a browser issue](https://github.com/albarago/wesnoth-web/issues)
 
-The hosted game build uses source commit `9752bba67c4e`. The original public snapshot is tagged `web-1.18.8-ffc9c24c8830`. [Browser changelog](browser/CHANGELOG.md) · [Test suite and reproduction](browser/tests/README.md) · [Recorded test results](browser/verification/README.md)
+The stable build uses source commit `9752bba67c4e`. Development uses its own browser storage and multiplayer lobby. [Development source](https://github.com/albarago/wesnoth-web/tree/browser-1.19.30) · [Version chooser source](browser/launcher) · [Browser changelog](browser/CHANGELOG.md) · [Test suite](browser/tests/README.md)
 
 The port builds on Rosebud AI’s Emscripten work and the downstream build fixes by `wangyenshu`. [Original port](https://github.com/wesnoth/wesnoth/pull/11078) · [Downstream fork](https://github.com/wangyenshu/wesnoth-wasm) · [Upstream game README](README.upstream.md)
 

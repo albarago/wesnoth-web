@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#14100b">
+  <title>Battle for Wesnoth — Choose a version</title>
+  <link rel="icon" href="/launcher-assets/wesnoth-icon.png">
+  <link rel="apple-touch-icon" href="/launcher-assets/wesnoth-icon.png">
+  <link rel="stylesheet" href="/launcher.css">
+  <script src="/launcher.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#versions">Skip to version choice</a>
+
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="masthead">
+      <h1 class="logo">
+        <img src="/launcher-assets/wesnoth-logo.png" alt="Battle for Wesnoth" width="600" height="200" decoding="async">
+      </h1>
+      <p class="tagline">Choose a version to play.</p>
+    </header>
+
+    <section id="versions" class="versions" aria-labelledby="versions-heading" tabindex="-1">
+      <h2 id="versions-heading" class="visually-hidden">Available versions</h2>
+
+      <ul class="cards" role="list">
+        <li>
+          <article class="card card--stable" aria-labelledby="stable-title" aria-describedby="stable-desc">
+            <div class="card__head">
+              <h3 id="stable-title" class="card__title">Stable</h3>
+              <p class="card__version">
+                <span class="visually-hidden">Version </span><span class="version" id="stable-version">1.18.8</span>
+              </p>
+            </div>
+            <p id="stable-desc" class="card__desc">
+              The recommended release for campaigns and multiplayer.
+            </p>
+            <div class="card__action">
+              <a class="play" href="/play/">
+                <span class="play__label">Play Stable</span>
+                <span class="play__icon" aria-hidden="true"></span>
+              </a>
+            </div>
+          </article>
+        </li>
+
+        <li>
+          <article class="card card--development" id="development" data-state="pending" aria-labelledby="dev-title" aria-describedby="dev-desc">
+            <div class="card__head">
+              <h3 id="dev-title" class="card__title">Development</h3>
+              <p class="card__version">
+                <span class="visually-hidden">Version </span><span class="version" id="development-version">1.19.30</span>
+              </p>
+            </div>
+            <p id="dev-desc" class="card__desc">
+              Preview new features. This version has its own saves, add-ons and multiplayer lobby.
+            </p>
+            <div class="card__action">
+              <a class="play play--dev" href="/development/" hidden>
+                <span class="play__label">Play Development</span>
+                <span class="play__icon" aria-hidden="true"></span>
+              </a>
+              <p class="pending">
+                <span class="pending__dot" aria-hidden="true"></span>
+                <span>Development build is being prepared.</span>
+              </p>
+            </div>
+          </article>
+        </li>
+      </ul>
+    </section>
+
+    <footer class="foot">
+      <p>
+        <a href="/credits.html">Credits and licenses</a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

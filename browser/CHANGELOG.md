@@ -2,6 +2,10 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## December 9, 2026 · Version chooser
+
+- Added a Wesnoth-themed launcher for Stable 1.18.8 and Development 1.19.30. The development client uses SDL3 and keeps its saves, preferences, add-ons and multiplayer lobby separate from stable. `7e7345d33c47`
+
 ## December 6, 2026 · `9752bba67c4e`
 
 - Wait for IndexedDB before confirming a manual save. If the browser rejects the write, Wesnoth shows an error and you can retry from the open game.
