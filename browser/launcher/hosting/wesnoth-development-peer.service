@@ -1,0 +1,18 @@
+[Unit]
+Description=Forward verified browser addresses to the local development lobby
+BindsTo=wesnoth-development-stock.service
+After=wesnoth-development-stock.service
+PartOf=wesnoth-development-stock.service
+
+[Service]
+ExecStart=/opt/wesnoth/deploy/lobby-peer/run-proxy wesnoth-development-stock /run/wesnoth-development-peer/game/lobby.sock
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/wesnoth-development-peer/game
+PrivateTmp=yes
+
+[Install]
+WantedBy=wesnoth-development-stock.service

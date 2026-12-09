@@ -1,0 +1,15 @@
+[Unit]
+Description=Stock Wesnoth development multiplayer server
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+ExecStart=/usr/bin/docker run --rm --pull=never --name wesnoth-development-stock --env HOME=/tmp --tmpfs /var/run/wesnothd:mode=0770,uid=65534,gid=65534 --publish 127.0.0.1:15019:15000 --mount type=bind,src=/etc/wesnoth/development-stock.cfg,dst=/etc/wesnothd.cfg,readonly wesnoth-stock-development:1.19.30 --port 15000 --config /etc/wesnothd.cfg
+ExecStop=-/usr/bin/docker stop -t 20 wesnoth-development-stock
+TimeoutStopSec=30
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

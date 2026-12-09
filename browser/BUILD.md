@@ -1,6 +1,6 @@
 # Building Wesnoth for a browser
 
-The `browser-1.18.8` branch contains the game source, build wrapper, local relay and [test suite](tests/README.md). The hosted build uses source commit `2100d6baddbe`.
+The `browser-1.18.8` branch contains the game source, build wrapper, local relay and [test suite](tests/README.md). The hosted stable build uses source commit `9752bba67c4e`.
 
 ## Build and open the game
 

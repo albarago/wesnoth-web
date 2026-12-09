@@ -1,0 +1,4 @@
+d /run/wesnoth-development-peer 0711 root root -
+d /run/wesnoth-development-peer/edge 2770 root wesnoth-dev-edge -
+d /run/wesnoth-development-peer/game 2750 haproxy wesnoth-dev-game -
+a+ /run/wesnoth-development-peer/edge - - - - u:caddy:--x,d:u:caddy:rw-

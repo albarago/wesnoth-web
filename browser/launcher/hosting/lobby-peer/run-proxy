@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+container=${1:-wesnoth-stock}
+export LOBBY_SOCKET=${2:-/run/wesnoth-peer/game/lobby.sock}
+config=$(dirname "$(realpath "$0")")/haproxy.cfg
+# The stock unit starts docker run in the foreground. Wait for its new namespace.
+for attempt in {1..50}; do
+    pid=$(docker inspect --format '{{.State.Pid}}' "$container" 2>/dev/null) && [[ $pid -gt 0 ]] && break
+    sleep .2
+done
+[[ ${pid:-0} -gt 0 ]]
+# Hold the namespace open through setup and exec. Never change the host routing table.
+exec 9<"/proc/$pid/ns/net"
+[[ ! /proc/self/fd/9 -ef /proc/1/ns/net ]]
+ns=(nsenter --net=/proc/self/fd/9 --)
+for family in -4 -6; do
+    if [[ $family == -4 ]]; then source=127.0.0.1/32; else source=::1/128; fi
+    "${ns[@]}" ip "$family" route replace local default dev lo table 15000
+    rule=(pref 15000 iif lo from "$source" ipproto tcp sport 15000 lookup 15000)
+    "${ns[@]}" ip "$family" rule del "${rule[@]}" 2>/dev/null || true
+    "${ns[@]}" ip "$family" rule add "${rule[@]}"
+done
+exec "${ns[@]}" setpriv --reuid=haproxy --regid=haproxy --clear-groups \
+    --bounding-set=-all,+net_raw --inh-caps=-all,+net_raw --ambient-caps=-all,+net_raw \
+    --no-new-privs /usr/sbin/haproxy -db -f "$config"

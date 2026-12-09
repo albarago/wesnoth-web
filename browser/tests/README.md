@@ -94,3 +94,20 @@ The Secret Wars gameplay fixture requires the official `Secret_Wars` 1.18 add-on
 ```sh
 WESNOTH=/path/to/wesnoth sh browser/tests/secret-wars/test-gameplay.sh /path/to/Secret_Wars
 ```
+
+## Version chooser and development saves
+
+Run the local tests against extracted, matching editions. The multi-player test needs an isolated stock server for the selected edition. The final command exercises both downloads against the specified hosted site.
+
+```sh
+node browser/tests/distribution/test-launcher.mjs
+node browser/tests/distribution/test-edition-storage.mjs /path/to/stable/site /path/to/development/site
+node browser/tests/compat/test-development-save-backup.mjs /path/to/development/site
+WESNOTH_QA_SITE=/path/to/development/site WESNOTH_TEST_STOCK_PORT=15019 node browser/tests/compat/test-multiplayer-saves.mjs --development
+WESNOTH_QA_SITE=/path/to/stable/site node --test browser/tests/distribution/oci/acceptance/*.test.mjs
+python3 -m unittest discover -s browser/tests/distribution/oci/acceptance -p 'test_*.py'
+python3 -m unittest discover -s browser/tests/distribution/oci/upstream-producer -p 'test_*.py'
+node browser/tests/distribution/test-live-editions.mjs https://wesnoth.monterrosa-audio.com
+```
+
+The optional hosted protocol checks are `official-route.mjs` and `players.mjs - 2 --pairs` under `browser/tests/distribution/oci/acceptance`. Both accept `--development`. The pair test creates and closes a password-protected room under temporary guest names.

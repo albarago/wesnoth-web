@@ -1,0 +1,27 @@
+[Unit]
+Description=Wesnoth 1.19 WebSocket relay
+After=network.target wesnoth-development-peer.service
+Wants=wesnoth-development-peer.service
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=wesnoth-dev-edge wesnoth-dev-game
+ReadWritePaths=/run/wesnoth-development-peer/edge
+Environment=WESNOTH_LOBBY_GATEWAY_SOCKET=/run/wesnoth-development-peer/edge/lobby.sock
+Environment=WESNOTH_LOBBY_BACKEND_SOCKET=/run/wesnoth-development-peer/game/lobby.sock
+WorkingDirectory=/opt/wesnoth/development/relay
+ExecStart=/usr/bin/env node /opt/wesnoth/development/relay/relay.mjs /etc/wesnoth/development-relay.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+IPAddressAllow=95.217.86.148/32
+
+[Install]
+WantedBy=multi-user.target

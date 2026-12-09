@@ -1,0 +1,10 @@
+{
+  "origin": "https://wesnoth.monterrosa-audio.com",
+  "port": 8043,
+  "routes": [
+    { "name": "127.0.0.1", "port": 15000, "connectPort": 15019, "lobbyCapacityFile": "/etc/wesnoth/development-stock.cfg" },
+    { "name": "server.wesnoth.org", "port": 15000, "connectHost": "95.217.86.148" },
+    { "name": "server.wesnoth.org", "port": 14997, "connectHost": "95.217.86.148" },
+    { "name": "add-ons.wesnoth.org", "port": 15019, "connectHost": "95.217.86.148" }
+  ]
+}

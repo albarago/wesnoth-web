@@ -1,0 +1,30 @@
+[Unit]
+Description=Wesnoth browser admission, open tab leases and maintenance page
+After=network.target
+
+[Service]
+User=wesnoth-admission
+DynamicUser=yes
+SupplementaryGroups=wesnoth-progress
+StateDirectory=wesnoth-admission
+StateDirectoryMode=0700
+RuntimeDirectory=wesnoth-admission
+RuntimeDirectoryMode=0700
+Environment=ADMISSION_ORIGIN=https://wesnoth.monterrosa-audio.com
+Environment=ADMISSION_COMPATIBILITY_DB=/var/lib/wesnoth-admission/compatibility.sqlite
+Environment=ADMISSION_DEVELOPMENT_RELAY_CONFIG=/etc/wesnoth/development-relay.json
+Environment=ADMISSION_RETRY_AFTER=15
+ExecStart=/usr/bin/env node /opt/wesnoth/deploy/admission.mjs
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

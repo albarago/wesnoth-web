@@ -15,6 +15,9 @@ const site = resolve(process.env.WESNOTH_QA_SITE || defaultSite);
 const {source_commit: sourceCommit} = JSON.parse(await readFile(join(site, 'build-manifest.json')));
 const stockPort = Number(process.env.WESNOTH_TEST_STOCK_PORT);
 assert.ok(Number.isInteger(stockPort) && stockPort > 0, 'Set WESNOTH_TEST_STOCK_PORT to a private local wesnothd port');
+const development = process.argv.includes('--development');
+const gamePort = development ? 15019 : 15000;
+const relayPath = development ? '/development-relay' : '/relay';
 const engine = process.argv.includes('--chromium') ? chromium : webkit;
 const baseline = process.argv.includes('--baseline');
 const temporary = await mkdtemp(join(tmpdir(), 'wesnoth-multiplayer-save-'));
@@ -25,10 +28,10 @@ let browser, relay;
 try {
   const [ready] = await once(server.stdout, 'data');
   const origin = new URL(ready.toString().trim().split(' ').at(-1)).origin;
-  relay = createRelay({origin, routes:[{name:'127.0.0.1', port:15000, connectPort:stockPort}]});
+  relay = createRelay({origin, routes:[{name:'127.0.0.1', port:gamePort, connectPort:stockPort}]});
   const listener = relay.listen(0);
   await once(listener, 'listening');
-  const relayUrl = `ws://127.0.0.1:${listener.address().port}/127.0.0.1/15000`;
+  const relayUrl = `ws://127.0.0.1:${listener.address().port}/127.0.0.1/${gamePort}`;
   const ocr = join(temporary, 'recognize-ui');
   execFileSync('swiftc', ['-O', '-o', ocr, fileURLToPath(new URL('./recognize-ui.swift', import.meta.url))]);
   const room = 'SaveTest' + process.pid;
@@ -42,10 +45,10 @@ try {
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
-      if (/SAVE_QA:|error replay:|\[IDBFS\]/.test(message.text())) console.error(role, message.text());
+      if (/SAVE_QA[:_]|error replay:|\[IDBFS\]/.test(message.text())) console.error(role, message.text());
     });
     await page.routeWebSocket('**/*', route => {
-      assert.match(route.url(), /\/relay\/127\.0\.0\.1\/15000$/);
+      assert.equal(new URL(route.url()).pathname, `${relayPath}/127.0.0.1/${gamePort}`);
       const socket = new WebSocket(relayUrl, {origin});
       page.once('close', () => socket.close());
       socket.on('message', bytes => route.send(bytes));
@@ -57,7 +60,7 @@ try {
       });
       route.onClose(() => socket.close());
     });
-    await page.addInitScript(({role, room, load, suffix}) => {
+    await page.addInitScript(({role, room, load, suffix, gamePort, development}) => {
       window.qaContext = '';
       window.qaTurn = 0;
       window.wesnothAcceptanceLog = line => {
@@ -69,11 +72,11 @@ try {
         }
       };
       window.wesnothPrepareAcceptance = ({FS, arguments:args}) => {
+        const directory = development ? '/userdata/sync/saves' : '/userdata/saves';
         window.qaSaves = () => {
-          const directory = '/userdata/saves';
           return FS.analyzePath(directory).exists ? FS.readdir(directory).filter(name => name.startsWith('Browser save QA')) : [];
         };
-        window.qaRead = name => [...FS.readFile('/userdata/saves/' + name)];
+        window.qaRead = name => [...FS.readFile(directory + '/' + name)];
         window.qaFailWrite = () => {
           const sync = FS.syncfs;
           FS.syncfs = function(populate, callback) {
@@ -84,10 +87,17 @@ try {
           };
         };
         FS.writeFile('/save-qa.lua', `return function()
-          local state, last = 'start', nil
+          local state, last, entered_game = 'start', nil, false
           while true do
             local events, context, info = coroutine.yield()
             local name = info.name
+            if name == 'Game' then entered_game = true end
+            if name == 'Dialog' and info.id then
+              local id = info.id().id
+              std_print('SAVE_QA_DIALOG:'..id)
+              if ${development} and ((state == 'ready' and id == 'faction_select') or
+                  (state == 'play' and not entered_game and id == 'transient_message')) then context.skip_dialog({}) end
+            end
             local label = name == 'Game' and info.turn and name..' '..info.turn().turn or name
             if label ~= last then std_print('SAVE_QA:'..label); last = label end
             if name == 'titlescreen' and state == 'start' then
@@ -127,10 +137,10 @@ try {
             end
           end
         end`);
-        args.push('--noaddons', '--nosound', '--nomusic', '--plugin=/save-qa.lua', '--server=127.0.0.1:15000',
+        args.push('--noaddons', '--nosound', '--nomusic', '--plugin=/save-qa.lua', '--server=127.0.0.1:' + gamePort,
           '--username=' + (role === 'host' ? 'SaveH' : 'SaveG') + suffix);
       };
-    }, {role, room, load, suffix:process.pid});
+    }, {role, room, load, suffix:process.pid, gamePort, development});
     await page.goto(origin, {waitUntil:'domcontentloaded'});
     return page;
   }
@@ -165,10 +175,12 @@ try {
   await hostPage.waitForFunction(() => window.qaContext === 'Multiplayer Staging', undefined, {timeout:45000});
   let guestPage = await open(guest, 'guest');
   await guestPage.locator('#loading-overlay').waitFor({state:'hidden', timeout:45000});
-  await label(guestPage, /^OK$/i, 'mouse', 20000);
+  if (!development) await label(guestPage, /^OK$/i, 'mouse', 20000);
   await inGame(guestPage);
-  await hostPage.touchscreen.tap(viewport.width / 2, viewport.height / 2);
-  await hostPage.keyboard.press('Enter');
+  if (!development) {
+    await hostPage.touchscreen.tap(viewport.width / 2, viewport.height / 2);
+    await hostPage.keyboard.press('Enter');
+  }
   await Promise.all([inGame(hostPage), inGame(guestPage)]);
   async function save(retry) {
     await label(hostPage, /^Menu$/i, true);

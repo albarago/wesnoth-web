@@ -1,0 +1,222 @@
+{
+  "checkedUTC": "2026-12-09",
+  "liveBrowser": [
+    {
+      "edition": "Stable",
+      "base": "/assets-9752bba67c4e/",
+      "isolated": true,
+      "canvas": 1280,
+      "session": "/maintenance/session",
+      "browser": "159.0.8154.6"
+    },
+    {
+      "edition": "Development",
+      "base": "/development-build-648562f52bb8/",
+      "isolated": true,
+      "canvas": 1280,
+      "session": "/maintenance/development-session",
+      "browser": "159.0.8154.6"
+    }
+  ],
+  "publicRoutes": [
+    {
+      "route": "/",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/play?retina=0",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/development?retina=0",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/?compatibility=1",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/development/release.json",
+      "status": 200,
+      "type": "application/json"
+    },
+    {
+      "route": "/credits.html",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/development/credits.html",
+      "status": 200,
+      "type": "text/html"
+    },
+    {
+      "route": "/downloads/source-and-licenses.tar",
+      "status": 200,
+      "type": "application/octet-stream"
+    },
+    {
+      "route": "/development/source-and-licenses.tar",
+      "status": 200,
+      "type": "application/x-tar"
+    },
+    {
+      "route": "/launcher-assets/wesnoth-icon.png",
+      "status": 200,
+      "type": "image/png"
+    },
+    {
+      "route": "/development-build-648562f52bb8/wesnoth.wasm",
+      "status": 200,
+      "type": "application/wasm"
+    },
+    {
+      "route": "/assets-9752bba67c4e/wesnoth.wasm",
+      "status": 200,
+      "type": "application/wasm"
+    }
+  ],
+  "manualSaveAndRehost": [
+    {
+      "sourceCommit": "9752bba67c4ea97ec9427f1fc42badf0db513f8c",
+      "engine": "webkit",
+      "browser": "27.2",
+      "writeErrorShown": true,
+      "byteExact": true,
+      "rehosted": true,
+      "savedTurn": 1,
+      "bytes": 6131
+    },
+    {
+      "sourceCommit": "648562f52bb8b3b4c8cfaf75b6f4761013ad2119",
+      "engine": "webkit",
+      "browser": "27.2",
+      "writeErrorShown": true,
+      "byteExact": true,
+      "rehosted": true,
+      "savedTurn": 1,
+      "bytes": 6978
+    }
+  ],
+  "developmentBackup": "WebKit recovered a legacy import, preserved the conflicting native save, and restored both from the exported ZIP.",
+  "editionStorage": [
+    "chromium 159.0.8154.6 development title reached, save scope isolated and persisted",
+    "webkit 27.2 development title reached, save scope isolated and persisted"
+  ],
+  "publicDevelopmentMultiplayer": {
+    "host": "https://wesnoth.monterrosa-audio.com",
+    "requested": 4,
+    "concurrentLobbyLogins": 4,
+    "completedThreeWhispers": 4,
+    "requestedMatch": null,
+    "samePublicAddressWarning": true,
+    "differentPublicAddressWarning": false,
+    "activePairResults": [
+      {
+        "room": "OciQa4fe6d60",
+        "rounds": 3,
+        "acceptedEndTurns": 6
+      },
+      {
+        "room": "OciQa4fe6d61",
+        "rounds": 3,
+        "acceptedEndTurns": 6
+      }
+    ],
+    "observersReceivedLevel": 0,
+    "observersReceivedEndTurn": 0,
+    "receivedApplicationWireBytes": 16739,
+    "elapsedSeconds": 10.666,
+    "success": true
+  },
+  "officialRoutes": [
+    {
+      "checkedUTC": "2026-12-09T04:47:38.790Z",
+      "serverName": "server.wesnoth.org",
+      "redirect": {
+        "port": 15000,
+        "tls": "TLSv1.3",
+        "reply": "[redirect]\nhost=\"server.wesnoth.org\"\nport=\"14998\"\nversion=\"1.17.26*,1.18.*\"\n[/redirect]"
+      },
+      "challenge": {
+        "port": 14998,
+        "tls": "TLSv1.3",
+        "reply": "[mustlogin]\n[/mustlogin]"
+      }
+    },
+    {
+      "checkedUTC": "2026-12-09T04:55:45.053Z",
+      "serverName": "server.wesnoth.org",
+      "redirect": {
+        "port": 15000,
+        "tls": "TLSv1.3",
+        "reply": "[redirect]\nhost=\"server.wesnoth.org\"\nport=\"14997\"\nversion=\"1.19*\"\n[/redirect]"
+      },
+      "challenge": {
+        "port": 14997,
+        "tls": "TLSv1.3",
+        "reply": "[mustlogin]\n[/mustlogin]"
+      }
+    }
+  ],
+  "developmentAddon": {
+    "name": "Afterlife1v1v1",
+    "version": "1.0.1",
+    "beforeStatus": 502,
+    "afterStatus": 200,
+    "gzipBytes": 12109,
+    "increaseDownloads": false
+  },
+  "archive": {
+    "archive": "wesnoth-web-1.19.30-648562f52bb8.tar.gz",
+    "sha256": "0a230267e5ff7d7140ee651994b83e180e11043dad280f953e9a0243b2118ee6",
+    "source_commit": "648562f52bb8b3b4c8cfaf75b6f4761013ad2119",
+    "verified_files": 400,
+    "verified_source_tree": "99673c9638a60b9dacb0a572b8a48c29d2432e08"
+  },
+  "stableLoader": {
+    "source": "9752bba67c4ea97ec9427f1fc42badf0db513f8c",
+    "engine": "chromium",
+    "pinned": true,
+    "requests": {
+      "/": 2,
+      "/wesnoth.data.js": 1,
+      "/wesnoth.js": 1,
+      "/wesnoth.wasm": 2,
+      "/wesnoth.data": 2,
+      "/wesnoth-icon.png": 1
+    },
+    "resumedAt": 2097152,
+    "icon": [
+      512,
+      512
+    ],
+    "errors": []
+  },
+  "stableTouchEditor": {
+    "source": "9752bba67c4ea97ec9427f1fc42badf0db513f8c",
+    "engine": "webkit",
+    "states": [
+      "floating",
+      "docked",
+      "docked-panned",
+      "narrow"
+    ],
+    "passed": true
+  },
+  "suites": {
+    "admissionCompatibilityAndRoutes": 50,
+    "stableUpdater": 18,
+    "upstreamProducer": 5,
+    "replayMutationsDetected": 6,
+    "relayAndTransport": {
+      "passed": 8,
+      "skipped": 1,
+      "skipReason": "Optional stock TLS server with a locally issued certificate was not provisioned. Both official TLS redirects and login challenges were verified separately."
+    }
+  }
+}

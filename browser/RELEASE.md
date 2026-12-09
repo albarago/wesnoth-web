@@ -2,14 +2,14 @@
 
 I wanted to be able to send someone a Wesnoth campaign and have them playing the same evening. The [browser changelog](CHANGELOG.md) traces the first public build through the current release. You can play a few turns of The South Guard, close the tab and pick up your save in the same browser later. [Play in your browser](https://wesnoth.monterrosa-audio.com/)
 
-The game source for this build is `2100d6baddbe`, based on upstream 1.18.8. The four main startup files transfer about 243 MB on the live site. Music streams a track at a time, and translations download when you choose a language.
+The hosted stable game uses `9752bba67c4e`, based on upstream 1.18.8. The four main startup files transfer about 243 MB on the live site. Music streams a track at a time, and translations download when you choose a language.
 
-For a local copy, download the `.tar.gz` and its `.sha256` file. From your downloads directory, run the following commands. Python 3 serves the game at `http://127.0.0.1:8040`.
+If you have the self-host archive and its `.sha256` file, run the following commands from your downloads directory. To build a local copy directly from GitHub, follow the [build guide](BUILD.md). Python 3 serves the game at `http://127.0.0.1:8040`.
 
 ```sh
-shasum -a 256 -c wesnoth-web-1.18.8-2100d6baddbe.tar.gz.sha256
-tar -xzf wesnoth-web-1.18.8-2100d6baddbe.tar.gz
-cd wesnoth-web-1.18.8-2100d6baddbe
+shasum -a 256 -c wesnoth-web-1.18.8-9752bba67c4e.tar.gz.sha256
+tar -xzf wesnoth-web-1.18.8-9752bba67c4e.tar.gz
+cd wesnoth-web-1.18.8-9752bba67c4e
 python3 serve.py
 ```
 

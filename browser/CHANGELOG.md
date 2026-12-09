@@ -6,6 +6,9 @@ This follows the browser port from its first stock 1.18.8 prototype. Source hash
 
 - Added a Wesnoth-themed launcher for Stable 1.18.8 and Development 1.19.30. The development client uses SDL3 and keeps its saves, preferences, add-ons and multiplayer lobby separate from stable. `7e7345d33c47`
 
+- Fixed ZIP export and import for the 1.19 save directory. On startup the development client recovers files imported by the previous build and keeps both saves when names collide. `648562f52bb8`
+- Routed development add-on downloads through the 1.19 server, preserved the player's address in its local lobby, and gave development tabs their own maintenance session. The dashboard still counts both editions. The launcher can retry a failed availability check, keeps query settings across redirects and links to both source archives. [Audit and test results](verification/version-chooser-audit.md)
+
 ## December 6, 2026 · `9752bba67c4e`
 
 - Wait for IndexedDB before confirming a manual save. If the browser rejects the write, Wesnoth shows an error and you can retry from the open game.

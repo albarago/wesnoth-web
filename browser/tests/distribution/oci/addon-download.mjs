@@ -38,10 +38,11 @@ export async function streamPackage(socket, response, signal, cache) {
   } finally { if (writer) await writer.finish(complete); }
 }
 
-export async function downloadPackage(request, response, signal, config) {
-  const {config: relay, origins} = readRelayConfig('/etc/wesnoth/relay.json');
+export async function downloadPackage(request, response, signal, config, relayConfigFile = '/etc/wesnoth/relay.json') {
+  const {config: relay, origins} = readRelayConfig(relayConfigFile);
+  if (!Number.isInteger(relay.port) || relay.port < 1 || relay.port > 65535) throw Error('Invalid relay port');
   const transport = loadWs(join(config.current, 'relay'));
-  const exchange = relayExchanger(transport, `ws://127.0.0.1:${config.relayPort}`, origins[0], relay.routes, 15 * 60000);
+  const exchange = relayExchanger(transport, `ws://127.0.0.1:${relay.port}`, origins[0], relay.routes, 15 * 60000);
   let cache;
   if (config.marker && ['', '0.0.0'].includes(request.from)) {
     const list = await exchange({...request, signal, request:

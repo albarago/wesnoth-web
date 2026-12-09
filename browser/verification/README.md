@@ -1,5 +1,7 @@
 # Wesnoth Web test record
 
+The [hosted version chooser audit](version-chooser-audit.md) covers both editions, live multiplayer, save recovery and the Oracle deployment.
+
 The matrix covers the first 1.18.8 prototype through the December 6 hosted build `9752bba67c4e`. Source hashes identify historical runs. [Runnable browser tests](../tests/README.md), [native replay and relay tests](../BUILD.md), and the [changelog](../CHANGELOG.md) provide the test commands and release context. This directory includes public results and reproducible fixtures. Production logs, private configuration, device screenshots and generated artifacts are represented by the relevant observations below.
 
 ## Startup, display and touch

@@ -204,6 +204,8 @@ body {
 
 .card--development[data-state="ready"] .pending { display: none; }
 
+.pending button { font: inherit; color: var(--ink); background: #31281b; border: 1px solid var(--gold); border-radius: .35rem; padding: .35rem .7rem; cursor: pointer; }
+
 .pending__dot {
   flex: none;
   width: 0.6rem;
@@ -230,6 +232,7 @@ body {
 }
 
 .foot p { margin: 0; }
+.card a:not(.play) { color: var(--gold-hi); }
 .foot a { color: var(--ink-dim); }
 .foot a:hover { color: var(--gold-hi); }
 
