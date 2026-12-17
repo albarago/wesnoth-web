@@ -812,20 +812,20 @@ void mp_lobby::process_gamelist_diff(const config& data)
 	}
 }
 
-void mp_lobby::enter_game(const mp::game_info& game, JOIN_MODE mode)
+mp_lobby::lobby_result mp_lobby::request_entry(const mp::game_info& game, JOIN_MODE mode)
 {
 	switch(mode) {
 	case DO_JOIN:
 		if(!game.can_join()) {
 			ERR_LB << "Attempted to join a game with no vacant slots";
-			return;
+			return QUIT;
 		}
 
 		break;
 	case DO_OBSERVE:
 		if(!game.can_observe()) {
 			ERR_LB << "Attempted to observe a game with observers disabled";
-			return;
+			return QUIT;
 		}
 
 		break;
@@ -836,7 +836,7 @@ void mp_lobby::enter_game(const mp::game_info& game, JOIN_MODE mode)
 			mode = DO_OBSERVE;
 		} else {
 			DBG_LB << "Cannot join or observe a game.";
-			return;
+			return QUIT;
 		}
 
 		break;
@@ -845,30 +845,27 @@ void mp_lobby::enter_game(const mp::game_info& game, JOIN_MODE mode)
 	// prompt moderators for whether they want to join a game with observers disabled
 	if(!game.observers && mp::logged_in_as_moderator()) {
 		if(gui2::show_message(_("Observe"), _("This game doesn't allow observers. Observe using moderator rights anyway?"), gui2::dialogs::message::yes_no_buttons) != gui2::retval::OK) {
-			return;
+			return QUIT;
 		}
 	}
 
 	const bool try_join = mode == DO_JOIN;
 	const bool try_obsv = mode == DO_OBSERVE;
 
-	window& window = *get_window();
-
 	// Prompt user to download this game's required addons if its requirements have not been met
 	if(game.addons_outcome != mp::game_info::addon_req::SATISFIED) {
 		if(game.required_addons.empty()) {
 			gui2::show_error_message(_("Something is wrong with the addon version check database supporting the multiplayer lobby. Please report this at https://bugs.wesnoth.org."));
-			return;
+			return QUIT;
 		}
 
 		if(!handle_addon_requirements_gui(game.required_addons, game.addons_outcome)) {
-			return;
+			return QUIT;
 		}
 
 		// Addons have been downloaded, so the game_config and installed addons list need to be reloaded.
 		// The lobby is closed and reopened.
-		window.set_retval(RELOAD_CONFIG);
-		return;
+		return RELOAD_CONFIG;
 	}
 
 	config response;
@@ -879,23 +876,28 @@ void mp_lobby::enter_game(const mp::game_info& game, JOIN_MODE mode)
 
 	if(mp::logged_in_as_moderator() && game.password_required) {
 		if(gui2::show_message(_("Join"), _("This game is password protected. Join using moderator rights anyway?"), gui2::dialogs::message::yes_no_buttons) != gui2::retval::OK) {
-			return;
+			return QUIT;
 		}
 	} else if(!join_data.empty() && game.password_required) {
 		std::string password;
 
 		if(!gui2::dialogs::mp_join_game_password_prompt::execute(password)) {
-			return;
+			return QUIT;
 		}
 
 		join_data["password"] = password;
 	}
 
 	mp::send_to_server(response);
-	joined_game_id_ = game.id;
+	return try_join ? JOIN : OBSERVE;
+}
 
-	// We're all good. Close lobby and proceed to game!
-	window.set_retval(try_join ? JOIN : OBSERVE);
+void mp_lobby::enter_game(const mp::game_info& game, JOIN_MODE mode)
+{
+	const auto result = request_entry(game, mode);
+	if(result == QUIT) return;
+	if(result == JOIN || result == OBSERVE) joined_game_id_ = game.id;
+	get_window()->set_retval(result);
 }
 
 void mp_lobby::enter_game_by_index(const int index, JOIN_MODE mode)
