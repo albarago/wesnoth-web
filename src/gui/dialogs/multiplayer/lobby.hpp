@@ -69,6 +69,10 @@ public:
 	const config queue_game_server_preset() const { return queue_game_server_preset_; }
 	int queue_id() const { return queue_id_; }
 
+#ifdef __EMSCRIPTEN__
+	static lobby_result request_observe(const mp::game_info& game) { return request_entry(game, DO_OBSERVE); }
+#endif
+
 private:
 	void update_selected_game();
 
@@ -84,6 +88,7 @@ private:
 	void process_gamelist_diff(const config& data);
 
 	enum JOIN_MODE { DO_JOIN, DO_OBSERVE, DO_EITHER };
+	static lobby_result request_entry(const mp::game_info& game, JOIN_MODE mode);
 
 	/**
 	 * Exits the lobby and enters the given game.

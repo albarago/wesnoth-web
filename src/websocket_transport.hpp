@@ -14,7 +14,7 @@
 namespace wesnoth_web {
 
 // The server's four-byte negotiation and all TLS records travel unchanged over the relay.
-template <class Error>
+template <class Error, class Disconnected = Error>
 class websocket_transport {
 public:
 	websocket_transport(std::string host, const std::string& port, const char* ca_file = "/data/certificates/cacert.pem")
@@ -112,12 +112,12 @@ private:
 	bool is_open() const
 	{
 		const auto state = wa_ws_state(id_);
-		if(state != 0 && state != 1) throw Error("WebSocket connection closed or failed");
+		if(state != 0 && state != 1) throw Disconnected("WebSocket connection closed or failed");
 		return state == 1;
 	}
 	void send_wire(const uint8_t* data, std::size_t size)
 	{
-		if(wa_ws_send(id_, data, static_cast<int>(size)) != 0) throw Error("WebSocket send failed");
+		if(wa_ws_send(id_, data, static_cast<int>(size)) != 0) throw Disconnected("WebSocket send failed");
 	}
 	void feed_tls()
 	{

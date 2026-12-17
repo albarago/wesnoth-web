@@ -28,6 +28,7 @@
 
 #include "wesnothd_connection.hpp"
 
+#include "browser_match_rejoin.hpp"
 #include "websocket_transport.hpp"
 
 #include "gui/dialogs/loading_screen.hpp"
@@ -53,7 +54,7 @@ static lg::log_domain log_network("network");
 struct ws_wesnothd_impl
 {
 	ws_wesnothd_impl(const std::string& host, const std::string& service) : stream(host, service) {}
-	wesnoth_web::websocket_transport<wesnothd_error> stream;
+	wesnoth_web::websocket_transport<wesnothd_error, wesnoth_web::socket_disconnected> stream;
 
 	// Receive buffer — accumulated from JS WebSocket callbacks
 	std::vector<uint8_t> recv_buf;
