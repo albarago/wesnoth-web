@@ -689,14 +689,14 @@ void mp_manager::enter_wait_mode(int game_id, bool observe)
 			return;
 		}
 
+		dlg_ok = dlg.show();
 #ifdef __EMSCRIPTEN__
-		if(returning && !dlg.matches_start(returning->scenario, returning->seed)) {
+		if(dlg_ok && returning && !dlg.matches_start(returning->scenario, returning->seed)) {
 			connection->send_data(config("leave_game"));
 			gui2::show_message(_("Rejoin match"), _("The original match has ended or changed scenarios."), gui2::dialogs::message::ok_button);
 			return;
 		}
 #endif
-		dlg_ok = dlg.show();
 	}
 
 	if(dlg_ok) {
