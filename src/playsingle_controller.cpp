@@ -59,6 +59,7 @@
 #ifdef __EMSCRIPTEN__
 #include "browser_match_rejoin.hpp"
 #include "gui/dialogs/message.hpp"
+#include "preferences/credentials.hpp"
 #endif
 
 #include <boost/dynamic_bitset.hpp>
