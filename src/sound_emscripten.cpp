@@ -431,19 +431,20 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 			fadeGain.gain.setValueAtTime(1.0, ctx.currentTime);
 		}
 
-		// Looping.
+		// Looping. A scheduled stop may only be set after start(); browsers throw
+		// InvalidStateError for stop() on a source that has not started.
+		var stopAfter = 0;
 		if (repeats === -1) {
 			source.loop = true;
 		} else if (repeats > 0) {
 			source.loop = true;
 			// Play repeats+1 times total via scheduled stop.
-			var totalDur = decoded.duration * (repeats + 1);
-			source.stop(ctx.currentTime + totalDur);
+			stopAfter = decoded.duration * (repeats + 1);
 		}
 
 		// Auto-stop after loop_ms (only if we didn't already schedule a stop).
 		if (loop_ms > 0 && repeats <= 0) {
-			source.stop(ctx.currentTime + loop_ms / 1000.0);
+			stopAfter = loop_ms / 1000.0;
 		}
 
 		var slot = { source: source, fadeGain: fadeGain, distGain: distGain };
@@ -456,7 +457,11 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 			}
 		};
 
-		source.start();
+		var startedAt = ctx.currentTime;
+		source.start(startedAt);
+		if (stopAfter > 0) {
+			source.stop(startedAt + stopAfter);
+		}
 	}
 
 	// Check decoded AudioBuffer cache.
