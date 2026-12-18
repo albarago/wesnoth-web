@@ -246,6 +246,29 @@
       }
       #touch-text-editor button:first-of-type { background: #20505e; }
       #touch-text-editor :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
+      /* Long-press progress ring; fills over the engine's 800 ms hold time. */
+      #touch-hold {
+        position: fixed;
+        z-index: 5;
+        width: 76px;
+        height: 76px;
+        margin: -38px 0 0 -38px;
+        pointer-events: none;
+        transform: rotate(-90deg);
+      }
+      #touch-hold[hidden] { display: none; }
+      #touch-hold svg { display: block; width: 100%; height: 100%; }
+      #touch-hold circle {
+        fill: none;
+        stroke: #fff0cc;
+        stroke-width: 5;
+        stroke-dasharray: 107;
+        stroke-dashoffset: 107;
+        filter: drop-shadow(0 0 2px #000);
+        animation: touch-hold 600ms linear 200ms forwards;
+      }
+      @keyframes touch-hold { to { stroke-dashoffset: 0; } }
+      @media (prefers-reduced-motion: reduce) { #touch-hold circle { animation-timing-function: steps(1, end); } }
       @media (max-aspect-ratio: 4/5) {
         .loading-table { width: 100%; height: 100%; background-size: auto 100%; padding: 9vh 10px 8vh; }
         #loading-logo { width: min(91%, 390px); }
@@ -1879,20 +1902,59 @@
         const game = document.getElementById("canvas");
         let touch = null;
         let pinch = null;
+        let twoFingerTap = null;
         let suppressTap = false;
         const capture = {capture:true, passive:false};
         const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        const mapPoint = finger => {
+          const box = game.getBoundingClientRect();
+          return box.width && box.height ?
+            [(finger.clientX - box.left) / box.width, (finger.clientY - box.top) / box.height] : null;
+        };
+
+        // Long-press progress ring, shown only where a hold would open the map context menu.
+        let hold = null;
+        let holdTimer = 0;
+        const hideHold = () => {
+          clearTimeout(holdTimer);
+          if (hold) hold.hidden = true;
+        };
+        const showHold = finger => {
+          const point = mapPoint(finger);
+          if (!point || !window.Module || !Module._wesnoth_map_touch_allowed ||
+              !Module._wesnoth_map_touch_allowed(point[0], point[1])) return;
+          if (!hold) {
+            hold = document.createElement("div");
+            hold.id = "touch-hold";
+            hold.setAttribute("aria-hidden", "true");
+            hold.innerHTML = '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/></svg>';
+            document.body.append(hold);
+          }
+          hold.style.left = finger.clientX + "px";
+          hold.style.top = finger.clientY + "px";
+          hold.hidden = true;
+          void hold.getBoundingClientRect(); // restart the CSS animation
+          hold.hidden = false;
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(hideHold, 900);
+        };
 
         game.addEventListener("touchstart", event => {
           const finger = event.touches[0];
+          hideHold();
           if (event.touches.length === 1 && !suppressTap) {
             if (window.Module) Module.wesnothCanceledMapTouch = false;
-            touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY};
+            touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY, time: event.timeStamp};
+            twoFingerTap = null;
+            showHold(finger);
             return;
           }
           const canStartPinch = !suppressTap;
+          // A two-finger tap is timed from the first finger.
+          const firstStart = touch ? touch.time : 0;
           touch = null;
           pinch = null;
+          twoFingerTap = null;
           suppressTap = true;
           if (!window.Module) return;
           Module.wesnothCanceledMapTouch = true;
@@ -1906,10 +1968,22 @@
           const zoom = Module._wesnoth_map_pinch_start(
             (first.clientX - box.left) / box.width, (first.clientY - box.top) / box.height,
             (second.clientX - box.left) / box.width, (second.clientY - box.top) / box.height);
-          if (zoom) pinch = {span, zoom};
+          if (zoom) {
+            pinch = {span, zoom};
+            twoFingerTap = {time: firstStart || event.timeStamp,
+              fingers: [first, second].map(f => ({id: f.identifier, x: f.clientX, y: f.clientY}))};
+          }
         }, {capture:true, passive:true});
 
         game.addEventListener("touchmove", event => {
+          if (touch) {
+            const finger = Array.from(event.touches).find(f => f.identifier === touch.id);
+            if (finger && Math.hypot(finger.clientX - touch.x, finger.clientY - touch.y) > 10) hideHold();
+          }
+          if (twoFingerTap && twoFingerTap.fingers.some(start => {
+            const finger = Array.from(event.touches).find(f => f.identifier === start.id);
+            return finger && Math.hypot(finger.clientX - start.x, finger.clientY - start.y) > 12;
+          })) twoFingerTap = null;
           if (!pinch || event.targetTouches.length !== 2 || event.touches.length !== 2) return;
           const [first, second] = Array.from(event.targetTouches);
           const box = game.getBoundingClientRect();
@@ -1921,8 +1995,10 @@
         }, capture);
 
         game.addEventListener("touchcancel", event => {
+          hideHold();
           touch = null;
           pinch = null;
+          twoFingerTap = null;
           suppressTap = event.touches.length > 0;
           if (window.Module) {
             Module.wesnothCanceledMapTouch = true;
@@ -1930,9 +2006,14 @@
           }
         }, {capture:true});
         game.addEventListener("touchend", event => {
+          hideHold();
           if (suppressTap) {
             pinch = null;
             suppressTap = event.touches.length > 0;
+            if (!suppressTap && twoFingerTap && event.timeStamp - twoFingerTap.time < 400 && window.Module) {
+              Module.wesnothMapTwoFingerTap = true;
+            }
+            if (!suppressTap) twoFingerTap = null;
             if (event.cancelable) event.preventDefault();
             return;
           }
