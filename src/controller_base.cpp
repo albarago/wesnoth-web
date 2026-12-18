@@ -56,6 +56,12 @@ EM_JS(int, take_map_pinch, (double* values), {
 	return 1;
 });
 
+EM_JS(int, take_map_two_finger_tap, (), {
+	const tap = Module.wesnothMapTwoFingerTap;
+	Module.wesnothMapTwoFingerTap = false;
+	return tap ? 1 : 0;
+});
+
 void apply_map_pinch(display& view)
 {
 	double pinch[3];
@@ -77,6 +83,16 @@ void apply_map_pinch(display& view)
 		view.scroll(point{new_origin.x - x, new_origin.y - y});
 	}
 }
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_map_touch_allowed(double x, double y)
+{
+	const auto* view = display::get_singleton();
+	if(!view || !can_pinch_map(*view)) {
+		return 0;
+	}
+	const point at = map_touch_point(x, y);
+	return view->map_area().contains(at.x, at.y) ? 1 : 0;
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_map_pinch_start(double x1, double y1, double x2, double y2)
@@ -149,6 +165,9 @@ void controller_base::long_touch_callback(int x, int y)
 		if(!yes_actually_dragging
 		   && (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) != 0)
 		{
+#ifdef __EMSCRIPTEN__
+			get_mouse_handler_base().web_touch_cancel(false);
+#endif
 			show_menu(get_display().get_theme().context_menu(), { static_cast<int>(x_now), static_cast<int>(y_now) }, true);
 		}
 	}
@@ -446,6 +465,10 @@ void controller_base::play_slice()
 	events::pump();
 #ifdef __EMSCRIPTEN__
 	apply_map_pinch(get_display());
+	// A two-finger tap on the map is the touch equivalent of a right-click cancel.
+	if(take_map_two_finger_tap() && can_pinch_map(get_display())) {
+		get_mouse_handler_base().web_touch_cancel(true);
+	}
 #endif
 	events::raise_process_event();
 	events::draw();
