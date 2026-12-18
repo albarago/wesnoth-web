@@ -66,7 +66,8 @@ EM_JS(int, wa_ws_connect, (const char* host, const char* port), {
 	Module._wsConns[id] = conn;
 
 	try {
-		var ws = new WebSocket(url);
+		// The page's resumable wrapper survives mobile suspensions; plain WebSocket otherwise.
+		var ws = Module["createRelaySocket"] ? Module["createRelaySocket"](url) : new WebSocket(url);
 		ws.binaryType = "arraybuffer";
 		conn.ws = ws;
 
