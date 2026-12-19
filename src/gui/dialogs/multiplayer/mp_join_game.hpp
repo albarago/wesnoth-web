@@ -39,6 +39,9 @@ public:
 	~mp_join_game();
 
 	bool fetch_game_config();
+#ifdef __EMSCRIPTEN__
+	bool matches_start(const std::string& scenario, const std::string& seed);
+#endif
 	bool started() const { return level_["started"].to_bool(); }
 private:
 	virtual const std::string& window_id() const override;

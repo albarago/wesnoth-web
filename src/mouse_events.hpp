@@ -89,6 +89,7 @@ public:
 	void touch_action(const map_location hex, bool browse) override;
 #ifdef __EMSCRIPTEN__
 	void web_touch_tap(const map_location& hex, bool browse) override;
+	void web_touch_cancel(bool deselect) override;
 #endif
 
 	void select_or_action(bool browse);
@@ -163,7 +164,20 @@ protected:
 private:
 	void move_action(bool browse, const map_location& attack_from);
 #ifdef __EMSCRIPTEN__
-	map_location web_touch_attack_from(const map_location& enemy, const unit& attacker);
+	/** Hexes the selected unit can attack @a enemy from this turn, best first. */
+	std::vector<map_location> web_touch_attack_hexes(const map_location& enemy, const unit& attacker);
+	/** Sets current_route_ to @a hex if the unit can get there this turn. */
+	bool web_touch_route(const unit& u, const map_location& hex);
+	void web_touch_show_route(const unit& u, const map_location& hex);
+	void web_touch_choose_attack(const unit& attacker, const map_location& enemy, const map_location& from,
+		const std::vector<map_location>& options);
+	void web_touch_deselect();
+
+	// Pending touch choices; cleared whenever the selection changes.
+	map_location web_touch_preview_;    // hex whose route is shown; a second tap moves there
+	map_location web_touch_target_;     // enemy whose attack hexes are shown
+	map_location web_touch_attack_hex_; // chosen hex to attack web_touch_target_ from
+	bool web_touch_selected_on_press_ = false;
 #endif
 	team& viewing_team();
 	const team& viewing_team() const;

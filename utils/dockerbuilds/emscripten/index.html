@@ -246,6 +246,29 @@
       }
       #touch-text-editor button:first-of-type { background: #20505e; }
       #touch-text-editor :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
+      /* Long-press progress ring; fills over the engine's 800 ms hold time. */
+      #touch-hold {
+        position: fixed;
+        z-index: 5;
+        width: 76px;
+        height: 76px;
+        margin: -38px 0 0 -38px;
+        pointer-events: none;
+        transform: rotate(-90deg);
+      }
+      #touch-hold[hidden] { display: none; }
+      #touch-hold svg { display: block; width: 100%; height: 100%; }
+      #touch-hold circle {
+        fill: none;
+        stroke: #fff0cc;
+        stroke-width: 5;
+        stroke-dasharray: 107;
+        stroke-dashoffset: 107;
+        filter: drop-shadow(0 0 2px #000);
+        animation: touch-hold 600ms linear 200ms forwards;
+      }
+      @keyframes touch-hold { to { stroke-dashoffset: 0; } }
+      @media (prefers-reduced-motion: reduce) { #touch-hold circle { animation-timing-function: steps(1, end); } }
       @media (max-aspect-ratio: 4/5) {
         .loading-table { width: 100%; height: 100%; background-size: auto 100%; padding: 9vh 10px 8vh; }
         #loading-logo { width: min(91%, 390px); }
@@ -390,6 +413,262 @@
       ></canvas>
       <a id="mp-registration" target="_blank" rel="noopener noreferrer" hidden></a>
     </div>
+
+    <script id="wesnoth-relay-socket">
+      // Resumable relay socket (subprotocol wesnoth-resume.1). iOS suspends hidden pages
+      // and drops their sockets. This wrapper presents one WebSocket to the engine while it
+      // reattaches to the session the relay holds, retransmitting unacknowledged bytes in
+      // both directions. Relays without the subprotocol get the plain binary tunnel.
+      (root => {
+        const PROTOCOL = "wesnoth-resume.1";
+        // Relays that predate resumption accept the first offer, so it must be the plain one.
+        const OFFER = ["wesnoth-tunnel", PROTOCOL];
+        const T = {OPEN: 1, SESSION: 2, RESUME: 3, RESUMED: 4, DATA: 5, ACK: 6, PING: 7, PONG: 8, END: 9, BYE: 10};
+        const REJECTED = 4404;
+        const frame = (type, bytes) => {
+          const message = new Uint8Array(1 + (bytes ? bytes.length : 0));
+          message[0] = type;
+          if (bytes) message.set(bytes, 1);
+          return message;
+        };
+        const counter = (message, offset, value) => new DataView(message.buffer).setBigUint64(offset, BigInt(value));
+
+        class RelaySocket {
+          constructor(url, options = {}) {
+            const Socket = options.WebSocket || root.WebSocket;
+            const doc = options.document || root.document;
+            const win = options.window || root;
+            const nav = options.navigator || root.navigator;
+            const now = options.now || (() => Date.now());
+            const graceMs = options.graceMs ?? 600000;
+            const pingMs = options.pingMs ?? 25000;
+            const pongMs = options.pongMs ?? 4000;
+            const ackMs = options.ackMs ?? 200;
+            const maxPending = options.maxPendingBytes ?? 16 * 1024 * 1024;
+            const self = this;
+            this.binaryType = "arraybuffer";
+            this.onopen = this.onmessage = this.onerror = this.onclose = null;
+            this.readyState = 0;
+            this.resumable = false;
+            this.reconnects = 0;
+
+            let ws = null, plain = null, token = null, attached = false, ended = false, closed = false;
+            let received = 0, acked = 0, base = 0, sent = 0, pendingBytes = 0;
+            const pending = [];
+            let lostAt = 0, retryDelay = 0, retryTimer, ackTimer, pongTimer, pingTimer, deadlineTimer;
+            const hidden = () => Boolean(doc && doc.hidden);
+            const offline = () => Boolean(nav && nav.onLine === false);
+            const emit = (name, event) => { const handler = self["on" + name]; if (handler) handler.call(self, event); };
+            const wakeEvents = [[doc, "visibilitychange"], [win, "pageshow"], [win, "online"], [win, "focus"]];
+            for (const [target, name] of wakeEvents) target && target.addEventListener(name, wake);
+
+            function stopTimers() {
+              for (const timer of [retryTimer, ackTimer, pongTimer, deadlineTimer]) clearTimeout(timer);
+              clearInterval(pingTimer);
+              retryTimer = ackTimer = pongTimer = deadlineTimer = pingTimer = undefined;
+            }
+            function release(socket) {
+              if (!socket) return;
+              socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+              try { socket.close(); } catch (e) {}
+            }
+            function finish(code, reason, error) {
+              if (closed) return;
+              closed = true;
+              attached = false;
+              self.readyState = 3;
+              stopTimers();
+              for (const [target, name] of wakeEvents) target && target.removeEventListener(name, wake);
+              release(ws);
+              ws = null;
+              if (error) emit("error", {type: "error"});
+              emit("close", {type: "close", code, reason: reason || "", wasClean: !error});
+            }
+            function trim(count) {
+              while (pending.length && base + pending[0].length <= count) {
+                base += pending[0].length;
+                pendingBytes -= pending.shift().length;
+              }
+              if (pending.length && count > base) {
+                pending[0] = pending[0].subarray(count - base);
+                pendingBytes -= count - base;
+                base = count;
+              }
+            }
+            function sendAck() {
+              clearTimeout(ackTimer);
+              ackTimer = undefined;
+              if (!attached || acked === received) return;
+              acked = received;
+              const message = new Uint8Array(9);
+              message[0] = T.ACK;
+              counter(message, 1, received);
+              ws.send(message);
+            }
+            function probe() {
+              if (!attached || pongTimer) return;
+              ws.send(frame(T.PING));
+              // A socket that looks open after a suspension may be dead without a close event.
+              pongTimer = setTimeout(() => { pongTimer = undefined; lost(); }, pongMs);
+            }
+            function attach() {
+              attached = true;
+              lostAt = 0;
+              retryDelay = 0;
+              clearTimeout(deadlineTimer);
+              clearInterval(pingTimer);
+              pingTimer = setInterval(() => { if (!hidden()) probe(); }, pingMs);
+            }
+            function lost() {
+              if (closed) return;
+              if (!token) return finish(1006, "Connection failed", true);
+              if (ended) return finish(1000, "", false);
+              attached = false;
+              clearTimeout(pongTimer);
+              clearTimeout(ackTimer);
+              clearInterval(pingTimer);
+              pongTimer = ackTimer = pingTimer = undefined;
+              release(ws);
+              ws = null;
+              if (!lostAt) {
+                lostAt = now();
+                deadlineTimer = setTimeout(() => { if (!attached) finish(1006, "Connection lost", true); }, graceMs);
+              }
+              retry();
+            }
+            function retry() {
+              if (closed || attached || ws || retryTimer) return;
+              if (now() - lostAt >= graceMs) return finish(1006, "Connection lost", true);
+              // Hidden or offline pages wait for wake(); timers barely run while iOS suspends them.
+              if (hidden() || offline()) return;
+              retryTimer = setTimeout(() => { retryTimer = undefined; connect(true); }, retryDelay);
+              retryDelay = Math.min(Math.max(retryDelay * 2, 1000), 15000);
+            }
+            function wake() {
+              if (closed || hidden() || plain) return;
+              if (attached) return probe();
+              if (!token || ws) return;
+              clearTimeout(retryTimer);
+              retryTimer = undefined;
+              retryDelay = 0;
+              retry();
+            }
+            function message(data) {
+              const bytes = new Uint8Array(data);
+              const type = bytes[0];
+              const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+              if (type === T.SESSION && bytes.length === 33 && !token) {
+                token = bytes.slice(1);
+                self.resumable = true;
+                self.readyState = 1;
+                attach();
+                emit("open", {type: "open"});
+              } else if (type === T.RESUMED && bytes.length === 9 && token && !attached) {
+                const count = Number(view.getBigUint64(1));
+                if (count < base || count > sent) return finish(1006, "Resume offset unavailable", true);
+                trim(count);
+                attach();
+                self.reconnects++;
+                for (const chunk of pending) ws.send(frame(T.DATA, chunk));
+              } else if (type === T.DATA && attached) {
+                const payload = bytes.slice(1);
+                received += payload.length;
+                emit("message", {type: "message", data: payload.buffer});
+                if (received - acked >= 65536) sendAck();
+                else if (!ackTimer) ackTimer = setTimeout(sendAck, ackMs);
+              } else if (type === T.ACK && bytes.length === 9 && attached) {
+                const count = Number(view.getBigUint64(1));
+                if (count < base || count > sent) return finish(1002, "Invalid acknowledgement", true);
+                trim(count);
+              } else if (type === T.PONG && attached) {
+                clearTimeout(pongTimer);
+                pongTimer = undefined;
+              } else if (type === T.END) {
+                ended = true;
+              } else {
+                finish(1002, "Invalid relay frame", true);
+              }
+            }
+            function passthrough(socket) {
+              // An older relay: behave exactly like the WebSocket it wraps.
+              plain = socket;
+              stopTimers();
+              for (const [target, name] of wakeEvents) target && target.removeEventListener(name, wake);
+              self.readyState = 1;
+              socket.onmessage = e => emit("message", {type: "message", data: e.data});
+              socket.onerror = () => emit("error", {type: "error"});
+              socket.onclose = e => {
+                closed = true;
+                self.readyState = 3;
+                emit("close", {type: "close", code: e.code, reason: e.reason, wasClean: e.wasClean});
+              };
+              emit("open", {type: "open"});
+            }
+            function connect(resume) {
+              let socket;
+              try {
+                socket = ws = new Socket(url, OFFER);
+              } catch (e) {
+                ws = null;
+                return resume ? retry() : finish(1006, e.message, true);
+              }
+              socket.binaryType = "arraybuffer";
+              // A resume can hang while the network comes back; try again instead of waiting.
+              const opening = resume && setTimeout(() => { if (socket === ws && !attached) lost(); }, 10000);
+              socket.onopen = () => {
+                if (socket !== ws) return;
+                if (socket.protocol !== PROTOCOL) {
+                  if (resume) return finish(1006, "Relay no longer resumes sessions", true);
+                  return passthrough(socket);
+                }
+                if (!resume) return socket.send(frame(T.OPEN));
+                const hello = new Uint8Array(41);
+                hello[0] = T.RESUME;
+                hello.set(token, 1);
+                counter(hello, 33, received);
+                acked = received;
+                socket.send(hello);
+              };
+              socket.onmessage = e => {
+                if (socket !== ws) return;
+                message(e.data);
+                if (attached) clearTimeout(opening);
+              };
+              socket.onerror = () => {};
+              socket.onclose = e => {
+                clearTimeout(opening);
+                if (socket !== ws) return;
+                if (e.code === REJECTED) return finish(1006, "The relay no longer holds this game connection", true);
+                lost();
+              };
+            }
+
+            this.send = data => {
+              if (plain) return plain.send(data);
+              if (closed || !token) throw new Error("Relay socket is not open");
+              const chunk = new Uint8Array(data);
+              if (pendingBytes + chunk.length > maxPending) return finish(1006, "Too much unsent data", true);
+              pending.push(chunk);
+              pendingBytes += chunk.length;
+              sent += chunk.length;
+              if (attached) ws.send(frame(T.DATA, chunk));
+            };
+            this.close = code => {
+              if (plain) return plain.close(code);
+              if (closed) return;
+              if (attached) {
+                try { ws.send(frame(T.BYE)); ws.close(1000); } catch (e) {}
+                ws = null;
+              }
+              finish(code || 1000, "", false);
+            };
+            connect(false);
+          }
+        }
+        RelaySocket.PROTOCOL = PROTOCOL;
+        root.WesnothRelaySocket = RelaySocket;
+      })(globalThis);
+    </script>
 
     <script>
       (() => {
@@ -1048,6 +1327,7 @@
             "--userconfig-dir=/userdata",
           ],
           canvas,
+          createRelaySocket: url => new WesnothRelaySocket(url),
           wsProxyUrl: location.origin === "http://127.0.0.1:8040"
             ? "ws://127.0.0.1:8041"
             : `wss://${location.host}/relay`,
@@ -1622,20 +1902,59 @@
         const game = document.getElementById("canvas");
         let touch = null;
         let pinch = null;
+        let twoFingerTap = null;
         let suppressTap = false;
         const capture = {capture:true, passive:false};
         const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        const mapPoint = finger => {
+          const box = game.getBoundingClientRect();
+          return box.width && box.height ?
+            [(finger.clientX - box.left) / box.width, (finger.clientY - box.top) / box.height] : null;
+        };
+
+        // Long-press progress ring, shown only where a hold would open the map context menu.
+        let hold = null;
+        let holdTimer = 0;
+        const hideHold = () => {
+          clearTimeout(holdTimer);
+          if (hold) hold.hidden = true;
+        };
+        const showHold = finger => {
+          const point = mapPoint(finger);
+          if (!point || !window.Module || !Module._wesnoth_map_touch_allowed ||
+              !Module._wesnoth_map_touch_allowed(point[0], point[1])) return;
+          if (!hold) {
+            hold = document.createElement("div");
+            hold.id = "touch-hold";
+            hold.setAttribute("aria-hidden", "true");
+            hold.innerHTML = '<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/></svg>';
+            document.body.append(hold);
+          }
+          hold.style.left = finger.clientX + "px";
+          hold.style.top = finger.clientY + "px";
+          hold.hidden = true;
+          void hold.getBoundingClientRect(); // restart the CSS animation
+          hold.hidden = false;
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(hideHold, 900);
+        };
 
         game.addEventListener("touchstart", event => {
           const finger = event.touches[0];
+          hideHold();
           if (event.touches.length === 1 && !suppressTap) {
             if (window.Module) Module.wesnothCanceledMapTouch = false;
-            touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY};
+            touch = {id: finger.identifier, x: finger.clientX, y: finger.clientY, time: event.timeStamp};
+            twoFingerTap = null;
+            showHold(finger);
             return;
           }
           const canStartPinch = !suppressTap;
+          // A two-finger tap is timed from the first finger.
+          const firstStart = touch ? touch.time : 0;
           touch = null;
           pinch = null;
+          twoFingerTap = null;
           suppressTap = true;
           if (!window.Module) return;
           Module.wesnothCanceledMapTouch = true;
@@ -1649,10 +1968,22 @@
           const zoom = Module._wesnoth_map_pinch_start(
             (first.clientX - box.left) / box.width, (first.clientY - box.top) / box.height,
             (second.clientX - box.left) / box.width, (second.clientY - box.top) / box.height);
-          if (zoom) pinch = {span, zoom};
+          if (zoom) {
+            pinch = {span, zoom};
+            twoFingerTap = {time: firstStart || event.timeStamp,
+              fingers: [first, second].map(f => ({id: f.identifier, x: f.clientX, y: f.clientY}))};
+          }
         }, {capture:true, passive:true});
 
         game.addEventListener("touchmove", event => {
+          if (touch) {
+            const finger = Array.from(event.touches).find(f => f.identifier === touch.id);
+            if (finger && Math.hypot(finger.clientX - touch.x, finger.clientY - touch.y) > 10) hideHold();
+          }
+          if (twoFingerTap && twoFingerTap.fingers.some(start => {
+            const finger = Array.from(event.touches).find(f => f.identifier === start.id);
+            return finger && Math.hypot(finger.clientX - start.x, finger.clientY - start.y) > 12;
+          })) twoFingerTap = null;
           if (!pinch || event.targetTouches.length !== 2 || event.touches.length !== 2) return;
           const [first, second] = Array.from(event.targetTouches);
           const box = game.getBoundingClientRect();
@@ -1664,8 +1995,10 @@
         }, capture);
 
         game.addEventListener("touchcancel", event => {
+          hideHold();
           touch = null;
           pinch = null;
+          twoFingerTap = null;
           suppressTap = event.touches.length > 0;
           if (window.Module) {
             Module.wesnothCanceledMapTouch = true;
@@ -1673,9 +2006,14 @@
           }
         }, {capture:true});
         game.addEventListener("touchend", event => {
+          hideHold();
           if (suppressTap) {
             pinch = null;
             suppressTap = event.touches.length > 0;
+            if (!suppressTap && twoFingerTap && event.timeStamp - twoFingerTap.time < 400 && window.Module) {
+              Module.wesnothMapTwoFingerTap = true;
+            }
+            if (!suppressTap) twoFingerTap = null;
             if (event.cancelable) event.preventDefault();
             return;
           }

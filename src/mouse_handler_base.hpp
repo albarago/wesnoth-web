@@ -134,6 +134,8 @@ public:
 	virtual void touch_action(const map_location hex, bool browse);
 #ifdef __EMSCRIPTEN__
 	virtual void web_touch_tap(const map_location&, bool) {}
+	/** Drops a pending touch route preview or attack choice; @a deselect also clears the selection. */
+	virtual void web_touch_cancel(bool /*deselect*/) {}
 	static constexpr Uint32 web_long_touch_ms = 800;
 #endif
 
@@ -223,6 +225,8 @@ protected:
 #ifdef __EMSCRIPTEN__
 	Uint32 web_touch_started_ = 0;
 	bool web_touch_can_tap_ = false;
+	/** The touch began on an empty part of the sidebar; a quick tap there deselects. */
+	bool web_touch_sidebar_tap_ = false;
 #endif
 	void clear_dragging(const SDL_MouseButtonEvent& event, bool browse);
 	void clear_drag_from_hex();

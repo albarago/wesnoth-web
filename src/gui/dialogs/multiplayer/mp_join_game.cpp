@@ -82,6 +82,17 @@ mp_join_game::~mp_join_game()
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+bool mp_join_game::matches_start(const std::string& scenario, const std::string& seed)
+{
+	if(!started()) return false;
+	const auto& start = level_.has_child("replay_start") ? level_.child_or_empty("replay_start") : get_scenario();
+	const auto& initial_seed = start["random_seed"].empty()
+		? level_.child_or_empty("carryover_sides_start")["random_seed"] : start["random_seed"];
+	return start["id"] == scenario && initial_seed == seed;
+}
+#endif
+
 /*
  * Fetch the selected game's config from the server and prompts an initial faction selection.
  */

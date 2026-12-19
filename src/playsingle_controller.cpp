@@ -56,6 +56,12 @@
 #include "wesnothd_connection_error.hpp"
 #include "whiteboard/manager.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include "browser_match_rejoin.hpp"
+#include "gui/dialogs/message.hpp"
+#include "preferences/credentials.hpp"
+#endif
+
 #include <boost/dynamic_bitset.hpp>
 
 static lg::log_domain log_aitesting("ai/testing");
@@ -441,6 +447,40 @@ level_result::type playsingle_controller::play_scenario(const config& level)
 	} catch(const wesnothd_error& e) {
 		scoped_savegame_snapshot snapshot(*this);
 		savegame::ingame_savegame save(saved_game_, preferences::save_compression_format());
+#ifdef __EMSCRIPTEN__
+		const auto& start = saved_game_.replay_start();
+		if(dynamic_cast<const wesnoth_web::socket_disconnected*>(&e) && is_networked_mp() &&
+				!start["random_seed"].empty() && !saved_game_.mp_settings().name.empty()) {
+			using gui2::dialogs::message;
+			constexpr int save_result = 2;
+			message dlg(_("Connection lost"),
+				_("Rejoin to catch up with the match. If you were playing a side, the host can give it back to you."),
+				false, false, false);
+			dlg.set_button_visible(message::ok, gui2::widget::visibility::visible);
+			dlg.set_button_caption(message::ok, _("Rejoin match"));
+			dlg.set_button_visible(message::left_1, gui2::widget::visibility::visible);
+			dlg.set_button_caption(message::left_1, _("Save Game"));
+			dlg.set_button_retval(message::left_1, save_result);
+			dlg.set_button_visible(message::cancel, gui2::widget::visibility::visible);
+			dlg.set_button_caption(message::cancel, _("Leave"));
+			dlg.show();
+			if(dlg.get_retval() == gui2::retval::OK) {
+				wesnoth_web::rejoin_match match{preferences::login(), saved_game_.mp_settings().name,
+					start["id"].str(), start["random_seed"].str(), {}};
+				for(const auto& side : get_teams()) {
+					if(side.is_local_human()) {
+						if(!match.sides.empty()) match.sides += ", ";
+						match.sides += std::to_string(side.side());
+					}
+				}
+				throw match;
+			}
+			if(dlg.get_retval() == save_result) {
+				save.save_game_interactive("", savegame::savegame::OK_CANCEL);
+			}
+			throw wesnoth_web::close_disconnected_match{};
+		}
+#endif
 		if(e.message == "") {
 			save.save_game_interactive(
 				_("A network disconnection has occurred, and the game cannot continue. Do you want to save the game?"),

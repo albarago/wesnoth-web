@@ -21,10 +21,13 @@
 #include "log.hpp"
 #include "preferences/general.hpp"
 #include "sdl/rect.hpp"
+#include "theme.hpp"
 #include "tooltips.hpp"
 #ifdef __EMSCRIPTEN__
 #include <SDL2/SDL_timer.h>
 #include <emscripten.h>
+#include "video.hpp" // game_canvas
+#include <algorithm>
 
 // The browser can cancel a touch before SDL drains the corresponding mouse events.
 EM_JS(int, wesnoth_map_touch_canceled, (), {
@@ -186,6 +189,26 @@ bool mouse_handler_base::mouse_button_event(const SDL_MouseButtonEvent& event, u
 	return false;
 }
 
+#ifdef __EMSCRIPTEN__
+namespace
+{
+/** True for screen points off the map that no theme button, menu, slider or the minimap uses. */
+bool web_touch_on_blank_sidebar(display& view, int x, int y)
+{
+	if(view.map_area().contains(x, y) || view.minimap_area().contains(x, y)) {
+		return false;
+	}
+	const theme& t = view.get_theme();
+	const SDL_Rect canvas = video::game_canvas();
+	const auto hits = [&](const auto& objects) {
+		return std::any_of(objects.begin(), objects.end(),
+			[&](const auto& o) { return o.location(canvas).contains(x, y); });
+	};
+	return !hits(t.menus()) && !hits(t.actions()) && !hits(t.sliders());
+}
+} // namespace
+#endif
+
 void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bool browse)
 {
 	if(is_middle_click(event) && !preferences::middle_click_scrolls()) {
@@ -215,6 +238,7 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 			drag_from_y_ = event.y;
 			drag_from_hex_ = loc;
 			web_touch_can_tap_ = false;
+			web_touch_sidebar_tap_ = false;
 #else
 			touch_timestamp = clock();
 #endif
@@ -224,6 +248,8 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 				web_touch_can_tap_ = !minimap_scrolling_ && gui().map_area().contains(event.x, event.y);
 				if(web_touch_can_tap_) {
 					touch_action(loc, browse);
+				} else {
+					web_touch_sidebar_tap_ = !minimap_scrolling_ && web_touch_on_blank_sidebar(gui(), event.x, event.y);
 				}
 #endif
 			}
@@ -235,7 +261,13 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 			}
 			const bool tap = web_touch_can_tap_ && dragging_touch_ && !dragging_started_
 				&& loc == drag_from_hex_ && SDL_GetTicks() - web_touch_started_ < web_long_touch_ms;
+			const bool dragged = dragging_touch_ && dragging_started_;
+			// Tapping an empty part of the sidebar is a natural "put it down" gesture.
+			const bool sidebar_tap = web_touch_sidebar_tap_ && dragging_touch_ && !dragging_started_
+				&& SDL_GetTicks() - web_touch_started_ < web_long_touch_ms
+				&& web_touch_on_blank_sidebar(gui(), event.x, event.y);
 			web_touch_can_tap_ = false;
+			web_touch_sidebar_tap_ = false;
 #else
 			if (!dragging_started_ && touch_timestamp > 0) {
 				clock_t dt = clock() - touch_timestamp;
@@ -256,6 +288,11 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 #ifdef __EMSCRIPTEN__
 			if(tap) {
 				web_touch_tap(loc, browse);
+			} else if(dragged) {
+				// A drag replaces any tap preview with its own route or move.
+				web_touch_cancel(false);
+			} else if(sidebar_tap) {
+				web_touch_cancel(true);
 			}
 #endif
 		}

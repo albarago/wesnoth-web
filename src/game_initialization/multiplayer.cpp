@@ -43,6 +43,10 @@
 #include "utils/parse_network_address.hpp"
 #include "wesnothd_connection.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include "browser_match_rejoin.hpp"
+#endif
+
 #include <fstream>
 #include <functional>
 #include <future>
@@ -91,6 +95,9 @@ public:
 	 * Player POV: LOBBY <--------------------> JOIN GAME ---> GAME BEGINS
 	 */
 	void run_lobby_loop();
+#ifdef __EMSCRIPTEN__
+	void rejoin(const wesnoth_web::rejoin_match& match);
+#endif
 
 	bool post_scenario_staging(ng::connect_engine& engine);
 
@@ -129,6 +136,10 @@ private:
 
 	/** Opens the MP Join Game screen for non-host players and observers. */
 	void enter_wait_mode(int game_id, bool observe);
+
+#ifdef __EMSCRIPTEN__
+	const wesnoth_web::rejoin_match* returning_match = nullptr;
+#endif
 
 	/** Worker thread to handle receiving and processing network data. */
 	std::thread network_worker;
@@ -609,6 +620,44 @@ void mp_manager::enter_staging_mode()
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+void mp_manager::rejoin(const wesnoth_web::rejoin_match& match)
+{
+	if(!connection) return; // Login was cancelled.
+	if(preferences::login() != match.player) {
+		gui2::show_message(_("Rejoin match"), _("You signed in as a different player."), gui2::dialogs::message::ok_button);
+		return;
+	}
+
+	const mp::game_info* room = nullptr;
+	for(const auto& entry : lobby_info.gamelist().child_or_empty("gamelist").child_range("game")) {
+		const int id = entry["id"].to_int();
+		if((match.game_id && id != match.game_id) || entry["name"] != match.room || entry["mp_scenario"] != match.scenario) continue;
+		if(room) {
+			gui2::show_message(_("Rejoin match"), _("More than one match has this name. Choose your match in the lobby."), gui2::dialogs::message::ok_button);
+			return;
+		}
+		room = lobby_info.get_game_by_id(id);
+	}
+	if(!room || !room->started || !room->observers) {
+		gui2::show_message(_("Rejoin match"), room && room->started ? _("This match has observers disabled.")
+			: _("Your match is no longer running on this server."), gui2::dialogs::message::ok_button);
+		return;
+	}
+
+	const auto result = gui2::dialogs::mp_lobby::request_observe(*room);
+	if(result == gui2::dialogs::mp_lobby::RELOAD_CONFIG) {
+		game_config_manager::get()->reload_changed_game_config();
+		game_config_manager::get()->load_game_config_for_create(true);
+		lobby_info.refresh_installed_addons_cache();
+		connection->send_data(config("refresh_lobby"));
+	} else if(result == gui2::dialogs::mp_lobby::OBSERVE) {
+		returning_match = &match;
+		enter_wait_mode(room->id, true);
+	}
+}
+#endif
+
 void mp_manager::enter_wait_mode(int game_id, bool observe)
 {
 	DBG_MP << "entering wait mode";
@@ -616,6 +665,9 @@ void mp_manager::enter_wait_mode(int game_id, bool observe)
 	// The connection should never be null here, since one should never reach this screen in local game mode.
 	assert(connection);
 
+#ifdef __EMSCRIPTEN__
+	const auto* returning = std::exchange(returning_match, nullptr);
+#endif
 	mp_game_metadata metadata(*connection);
 	metadata.is_host = false;
 
@@ -638,12 +690,37 @@ void mp_manager::enter_wait_mode(int game_id, bool observe)
 		}
 
 		dlg_ok = dlg.show();
+#ifdef __EMSCRIPTEN__
+		if(dlg_ok && returning && !dlg.matches_start(returning->scenario, returning->seed)) {
+			connection->send_data(config("leave_game"));
+			gui2::show_message(_("Rejoin match"), _("The original match has ended or changed scenarios."), gui2::dialogs::message::ok_button);
+			return;
+		}
+#endif
 	}
 
 	if(dlg_ok) {
 		campaign_controller controller(state);
 		controller.set_mp_info(&metadata);
+#ifdef __EMSCRIPTEN__
+		if(returning && !returning->sides.empty()) {
+			config packet;
+			auto& cmd = packet.add_child("turn").add_child("command");
+			cmd["undo"] = "no";
+			auto& chat = cmd.add_child("speak");
+			chat["id"] = preferences::login();
+			chat["message"] = VGETTEXT("I disconnected and rejoined. Host, please return my side ($sides).", {{"sides", returning->sides}});
+			connection->send_data(packet);
+		}
+		try {
+			controller.play_game();
+		} catch(wesnoth_web::rejoin_match& match) {
+			match.game_id = game_id;
+			throw;
+		}
+#else
 		controller.play_game();
+#endif
 	}
 
 	connection->send_data(config("leave_game"));
@@ -677,7 +754,30 @@ bool mp_manager::post_scenario_wait(bool observe)
 void start_client(const std::string& host)
 {
 	DBG_MP << "starting client";
+#ifdef __EMSCRIPTEN__
+	std::optional<wesnoth_web::rejoin_match> returning;
+	for(;;) {
+		try {
+			mp_manager session(host);
+			if(returning) {
+				session.rejoin(*returning);
+				returning.reset();
+			}
+			session.run_lobby_loop();
+			return;
+		} catch(wesnoth_web::rejoin_match& match) {
+			returning = std::move(match);
+		} catch(const wesnoth_web::close_disconnected_match&) {
+			return;
+		} catch(const wesnothd_error& e) {
+			if(!returning) throw;
+			if(gui2::show_message(_("Reconnect to server"), e.message + _("\nTry again?"),
+					gui2::dialogs::message::yes_no_buttons) != gui2::retval::OK) return;
+		}
+	}
+#else
 	mp_manager(host).run_lobby_loop();
+#endif
 }
 
 void start_local_game()
