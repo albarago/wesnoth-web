@@ -133,3 +133,42 @@ test('local multiplayer capacity reserves seats, returns a stock error and relea
   assert.deepEqual(await status(), { used: 2, limit: 2 });
   assert.equal(connections, 4);
 });
+
+test('only the private gateway socket carries peer addresses to the local lobby', { timeout: 5000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'peer-'));
+  const gatewaySocket = join(dir, 'gateway');
+  const backendSocket = join(dir, 'stock');
+  const backend = createServer(socket => socket.pipe(socket));
+  backend.listen(backendSocket);
+  await once(backend, 'listening');
+  const relay = createRelay({ origin, routes: [{ name: '127.0.0.1', port: 15000 }], lobbyPeer: { gatewaySocket, backendSocket } });
+  const server = relay.listen(0);
+  await once(server, 'listening');
+  t.after(async () => {
+    await relay.close();
+    await new Promise(resolve => backend.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const route = '/127.0.0.1/15000';
+  const privateUrl = `ws+unix://${gatewaySocket}:${route}`;
+  const headers = { 'X-Wesnoth-Peer': '192.0.2.43', 'X-Wesnoth-Port': '54321' };
+  await expectDenied(`ws://127.0.0.1:${server.address().port}${route}`, { origin, headers }, 403);
+  await expectDenied(privateUrl, { origin }, 400);
+  for (const [address, family, destination] of [['192.0.2.43', 4, '127.0.0.1'], ['2001:db8::43', 6, '::1']]) {
+    const client = new WebSocket(privateUrl, { origin, headers: { ...headers, 'X-Wesnoth-Peer': address } });
+    const expected = Buffer.concat([Buffer.from(`PROXY TCP${family} ${address} ${destination} 54321 15000\r\n`), Buffer.alloc(4)]);
+    const chunks = [];
+    let size = 0;
+    const received = new Promise(resolve => client.on('message', data => {
+      chunks.push(data);
+      size += data.length;
+      if (size >= expected.length) resolve(Buffer.concat(chunks));
+    }));
+    await once(client, 'open');
+    client.send(Buffer.alloc(4));
+    assert.deepEqual(await received, expected);
+    const closed = once(client, 'close');
+    client.close();
+    await closed;
+  }
+});

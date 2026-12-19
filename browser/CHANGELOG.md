@@ -2,6 +2,17 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## December 18, 2026 · `03dcd834a630`
+
+- Kept multiplayer connected when a phone sleeps or you switch apps. The page wraps the relay WebSocket in a resumable tunnel (`wesnoth-resume.1`) that acknowledges data by byte offset, retransmits what the other side missed, and reconnects when the page is visible or the network returns. The relay holds the game connection for up to 10 minutes. Older relays fall back to the plain tunnel. `e6a792b5`
+- Made touch input on the map tap-first. Tap a unit to select it. Tap it again, a hex it can't reach, or an empty part of the sidebar to deselect. Tap a destination to preview the route and tap again to move. Tapping an enemy offers the hexes you can attack from, best first. A two-finger tap cancels, and a ring shows long-press progress. `111b4ee6`
+- Fixed a crash with the message "cannot call stop without calling start first". Looping sound effects scheduled their stop before starting. `03dcd834`
+- The relay in `browser/relay` now matches the hosted relay, including the resume protocol and its tests.
+
+## December 17, 2026 · `9b4a0013225e`
+
+- Offered to rejoin the running match after a browser disconnect. Wesnoth looks the match up in the lobby and asks you to choose when more than one match has the same name. `1e9c7908`, `206051d1`, `9b4a0013`
+
 ## December 9, 2026 · Version chooser
 
 - Added a Wesnoth-themed launcher for Stable 1.18.8 and Development 1.19.30. The development client uses SDL3 and keeps its saves, preferences, add-ons and multiplayer lobby separate from stable. `7e7345d33c47`

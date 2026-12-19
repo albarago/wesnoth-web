@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node relay.mjs example.json",
-    "test": "node --test test-relay.mjs test-transport.mjs"
+    "test": "node --test test-relay.mjs test-transport.mjs test-resume.mjs test-relay-socket.mjs"
   },
   "engines": {
     "node": ">=22"
