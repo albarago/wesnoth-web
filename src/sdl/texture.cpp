@@ -108,7 +108,7 @@ int texture::get_access() const
 
 point texture::get_raw_size() const
 {
-	if(texture_) {
+	if(get()) {
 		SDL_PropertiesID props = SDL_GetTextureProperties(texture_.get());
 		return {
 			static_cast<int>(SDL_GetNumberProperty(props, SDL_PROP_TEXTURE_WIDTH_NUMBER, 0)),
@@ -219,6 +219,9 @@ void texture::reset(int width, int height, SDL_TextureAccess access)
 	}
 
 	texture_.reset(SDL_CreateTexture(renderer, default_texture_format, access, width, height), &cleanup_texture);
+#ifdef __EMSCRIPTEN__
+	generation_ = current_generation_;
+#endif
 	if(!texture_) {
 		ERR_SDL << "When creating texture: " << SDL_GetError();
 		return;
@@ -233,6 +236,9 @@ void texture::reset(int width, int height, SDL_TextureAccess access)
 void texture::assign(SDL_Texture* t)
 {
 	texture_.reset(t, &cleanup_texture);
+#ifdef __EMSCRIPTEN__
+	generation_ = current_generation_;
+#endif
 	size_ = get_raw_size();
 	has_src_ = false;
 }

@@ -145,6 +145,14 @@ void sparkle()
 		tlds_need_tidying_ = false;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if(video::browser_graphics_lost()) {
+		// events::pump() waits for the context and rebuilds the renderer.
+		emscripten_sleep(20);
+		return;
+	}
+#endif
+
 	// Animate, process, and update state.
 	draw_manager::update();
 

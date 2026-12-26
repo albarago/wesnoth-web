@@ -1325,6 +1325,10 @@ void window::signal_handler_sdl_video_resize(const event::ui_event event,
 	settings::gamemap_height += new_size.y - settings::screen_height;
 	settings::screen_width = new_size.x;
 	settings::screen_height = new_size.y;
+#ifdef __EMSCRIPTEN__
+	// A failure while the WebGL context was lost is not permanent.
+	use_render_buffer_ = true;
+#endif
 	invalidate_layout();
 
 	handled = true;

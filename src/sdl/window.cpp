@@ -31,6 +31,18 @@
 #include <SDL3/SDL_mouse.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+// Deleting a context makes Emscripten remove every input handler on its canvas.
+// Give the record an empty stand-in first, so only the record itself goes away.
+EM_JS(void, wesnoth_web_detach_context, (intptr_t context), {
+	context = Number(context);
+	if (GL.contexts[context]) GL.contexts[context] = {handle: context, GLctx: {canvas: null}};
+	Module.canvas.GLctxObject = undefined;
+});
+#endif
+
 namespace sdl
 {
 
@@ -106,6 +118,44 @@ window::window(const std::string& title,
 		SDL_ShowWindow(window_);
 	}
 }
+
+#ifdef __EMSCRIPTEN__
+void window::replace_lost_renderer()
+{
+	// SDL's own name for this property, which SDL_GetRenderer reads.
+	constexpr const char* window_renderer = "SDL.internal.window.renderer";
+	SDL_Renderer* old = *this;
+	const char* name = SDL_GetRendererName(old);
+	int vsync = 0;
+	SDL_GetRenderVSync(old, &vsync);
+
+	// Leave nothing pending which could later run against the new GL state.
+	SDL_SetRenderTarget(old, nullptr);
+	SDL_FlushRenderer(old);
+
+	// SDL_DestroyRenderer would also free textures which are still referenced.
+	// Detach the old renderer from the window instead, and let it go unused
+	// while its textures are released one by one.
+	SDL_SetPointerProperty(SDL_GetWindowProperties(window_), window_renderer, nullptr);
+
+	// SDL allows one WebGL context per window, so its record of the old one has to go.
+	if(SDL_GLContext context = SDL_GL_GetCurrentContext()) {
+		wesnoth_web_detach_context(reinterpret_cast<intptr_t>(context));
+		SDL_GL_DestroyContext(context);
+	}
+
+	sdl3_properties props;
+	SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, window_);
+	SDL_SetNumberProperty(props, SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, vsync);
+	if(name) {
+		SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, name);
+	}
+	if(!SDL_CreateRendererWithProperties(props)) {
+		throw exception("Failed to create a SDL_Renderer object.", true);
+	}
+	SDL_SetRenderDrawBlendMode(*this, SDL_BLENDMODE_BLEND);
+}
+#endif
 
 window::~window()
 {

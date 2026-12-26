@@ -191,23 +191,38 @@ public:
 	/** Replaces ownership of the managed texture with the given one. */
 	void assign(SDL_Texture* t);
 
+#ifdef __EMSCRIPTEN__
+	/**
+	 * Treat every existing texture as null from now on. The browser discards
+	 * their contents when it takes away the WebGL context.
+	 */
+	static void discard_all() { ++current_generation_; }
+
+	SDL_Texture* get() const { return generation_ == current_generation_ ? texture_.get() : nullptr; }
+#else
 	SDL_Texture* get() const { return texture_.get(); }
+#endif
 
 	/** Texture comparisons explicitly only care about the pointer value. */
 	bool operator==(const texture& t) const { return get() == t.get(); }
 
 	operator SDL_Texture*() const
 	{
-		return texture_.get();
+		return get();
 	}
 
 	explicit operator bool() const
 	{
-		return texture_ != nullptr;
+		return get() != nullptr;
 	}
 
 private:
 	void finalize();
+
+#ifdef __EMSCRIPTEN__
+	inline static unsigned current_generation_ = 0;
+	unsigned generation_ = current_generation_;
+#endif
 
 	std::shared_ptr<SDL_Texture> texture_ = nullptr;
 	point size_{0, 0};

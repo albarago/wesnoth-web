@@ -15,6 +15,7 @@
 
 #include "video.hpp"
 
+#include "display.hpp"
 #include "draw_manager.hpp"
 #include "font/text.hpp"
 #include "log.hpp"
@@ -69,6 +70,32 @@ EM_JS(void, wesnoth_web_viewport_init, (), {
 	}
 	["fullscreenchange", "webkitfullscreenchange", "fullscreenerror", "webkitfullscreenerror"]
 		.forEach(function(name) { document.addEventListener(name, settle); });
+	// Browsers may drop the WebGL context, typically while the page is in the
+	// background. It only comes back if the default action is prevented.
+	Module.canvas.addEventListener("webglcontextlost", function(event) {
+		event.preventDefault();
+		vp.graphicsLost = true;
+		if (Module.wesnothGraphicsLost) Module.wesnothGraphicsLost(true);
+	});
+	Module.canvas.addEventListener("webglcontextrestored", function() {
+		vp.graphicsRestored = true;
+	});
+});
+
+// The context can already be gone before the event announcing it arrives.
+EM_JS(int, wesnoth_web_graphics_lost, (), {
+	var vp = Module.wesnothViewport;
+	return vp && (vp.graphicsLost || (typeof GLctx !== "undefined" && GLctx && GLctx.isContextLost())) ? 1 : 0;
+});
+
+EM_JS(int, wesnoth_web_graphics_restored, (), {
+	return Module.wesnothViewport.graphicsRestored ? 1 : 0;
+});
+
+EM_JS(void, wesnoth_web_graphics_recovered, (), {
+	var vp = Module.wesnothViewport;
+	vp.graphicsLost = vp.graphicsRestored = false;
+	if (Module.wesnothGraphicsLost) Module.wesnothGraphicsLost(false);
 });
 
 EM_JS(int, wesnoth_web_viewport_take_dirty, (), {
@@ -1256,9 +1283,44 @@ static bool apply_browser_resolution()
 	return changed;
 }
 
+bool browser_graphics_lost()
+{
+	return window && wesnoth_web_graphics_lost() != 0;
+}
+
+/** Wait for the browser to return the WebGL context, then rebuild everything drawn with it. */
+static void recover_browser_graphics()
+{
+	WRN_DP << "WebGL context lost; waiting for the browser to restore it";
+	while(!wesnoth_web_graphics_restored()) {
+		emscripten_sleep(50);
+	}
+	window->replace_lost_renderer();
+	texture::discard_all();
+	image::flush_cache();
+	render_texture_.reset();
+	current_render_target_.reset();
+	emscripten_direct_render_fallback_ = false;
+	update_framebuffer();
+	wesnoth_web_graphics_recovered();
+	// The same path as a density change: open dialogs and the map rebuild their buffers.
+	queue_browser_size_changed(window->get_size());
+	if(display* disp = display::get_singleton()) {
+		disp->recalculate_minimap();
+	}
+	draw_manager::invalidate_all();
+	WRN_DP << "WebGL context restored";
+}
+
 void sync_browser_viewport()
 {
-	if(!window || headless_ || testing_ || !wesnoth_web_viewport_take_dirty()) {
+	if(!window || headless_ || testing_) {
+		return;
+	}
+	if(browser_graphics_lost()) {
+		recover_browser_graphics();
+	}
+	if(!wesnoth_web_viewport_take_dirty()) {
 		return;
 	}
 	// Keep the preference in step with the real browser state (Esc exit,
