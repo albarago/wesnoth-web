@@ -892,6 +892,17 @@ void display::create_buttons()
 	std::vector<std::shared_ptr<gui::button>> menu_work;
 	std::vector<std::shared_ptr<gui::button>> action_work;
 
+	// A new widget joins the topmost event context. If the game is resized (e.g. by
+	// entering fullscreen) or changes theme while a dialog is open, that is the
+	// dialog's context, and the buttons would stop responding once it closes.
+	// Keep them in the context which handles the map, or that of the old buttons.
+	events::sdl_handler* context_owner = resources::controller;
+	if(!context_owner && !action_buttons_.empty()) {
+		context_owner = action_buttons_.front().get();
+	} else if(!context_owner && !menu_buttons_.empty()) {
+		context_owner = menu_buttons_.front().get();
+	}
+
 	DBG_DP << "creating menu buttons...";
 	for(const auto& menu : theme_.menus()) {
 		if(!menu.is_button()) {
@@ -909,6 +920,10 @@ void display::create_buttons()
 
 		if(auto b_prev = find_menu_button(b->id())) {
 			b->enable(b_prev->enabled());
+		}
+
+		if(context_owner) {
+			b->join_same(context_owner);
 		}
 
 		menu_work.push_back(std::move(b));
@@ -930,6 +945,10 @@ void display::create_buttons()
 			if(b_prev->get_type() == gui::button::TYPE_CHECK) {
 				b->set_check(b_prev->checked());
 			}
+		}
+
+		if(context_owner) {
+			b->join_same(context_owner);
 		}
 
 		action_work.push_back(std::move(b));
