@@ -144,6 +144,9 @@ point browser_fit_resolution();
  * fullscreen state changed since the last call. Called from events::pump.
  */
 void sync_browser_viewport();
+
+/** True while the browser has taken away the WebGL context. Drawing must wait. */
+bool browser_graphics_lost();
 #endif
 
 /** The current video driver in use, or else "<not initialized>". */

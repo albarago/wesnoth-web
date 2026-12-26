@@ -98,6 +98,30 @@ window::window(const std::string& title,
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+void window::replace_lost_renderer()
+{
+	SDL_Renderer* old = *this;
+	SDL_RendererInfo info{};
+	SDL_GetRendererInfo(old, &info);
+
+	// Leave nothing pending which could later run against the new GL state.
+	SDL_SetRenderTarget(old, nullptr);
+	SDL_RenderFlush(old);
+
+	// SDL_DestroyRenderer would also free textures which are still referenced.
+	// Detach the old renderer from the window instead, and let it go unused
+	// while its textures are released one by one.
+	SDL_SetWindowData(window_, "_SDL_WindowRenderData", nullptr);
+	if(!SDL_CreateRenderer(window_, -1,
+			info.flags & (SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_PRESENTVSYNC))) {
+		SDL_SetWindowData(window_, "_SDL_WindowRenderData", old);
+		throw exception("Failed to create a SDL_Renderer object.", true);
+	}
+	SDL_SetRenderDrawBlendMode(*this, SDL_BLENDMODE_BLEND);
+}
+#endif
+
 window::~window()
 {
 	if(window_) {

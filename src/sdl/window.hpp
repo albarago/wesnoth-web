@@ -75,6 +75,11 @@ public:
 
 	~window();
 
+#ifdef __EMSCRIPTEN__
+	/** Creates a new renderer after the browser restored a lost WebGL context. */
+	void replace_lost_renderer();
+#endif
+
 
 	/***** ***** ***** Operations. ***** ***** *****/
 
