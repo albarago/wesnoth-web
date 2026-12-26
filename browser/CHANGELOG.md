@@ -2,6 +2,10 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## December 25, 2026 · `5afa652b4939`
+
+- Fixed End Turn, Menu and the other in-game buttons going dead after entering or leaving fullscreen, or resizing the window, while a dialog was open. The rebuilt buttons were attached to the dialog and stopped responding when it closed. `5afa652b`
+
 ## December 18, 2026 · `03dcd834a630`
 
 - Kept multiplayer connected when a phone sleeps or you switch apps. The page wraps the relay WebSocket in a resumable tunnel (`wesnoth-resume.1`) that acknowledges data by byte offset, retransmits what the other side missed, and reconnects when the page is visible or the network returns. The relay holds the game connection for up to 10 minutes. Older relays fall back to the plain tunnel. `e6a792b5`
