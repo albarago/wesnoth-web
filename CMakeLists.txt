@@ -79,6 +79,9 @@ if(EMSCRIPTEN)
 		-sWASM=1
 		-sASSERTIONS=${WESNOTH_EMSCRIPTEN_ASSERTIONS}
 		-sALLOW_MEMORY_GROWTH=1
+		# The default is 64 KiB, which long help pages overflow into static data.
+		# Desktop builds have 1-8 MiB. Use -sSTACK_OVERFLOW_CHECK=2 to diagnose.
+		-sSTACK_SIZE=8388608
 		-sFORCE_FILESYSTEM=1
 		-sEMULATE_FUNCTION_POINTER_CASTS=1
 		-sBINARYEN_EXTRA_PASSES=--pass-arg=max-func-params@64
