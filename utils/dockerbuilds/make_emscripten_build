@@ -25,6 +25,8 @@ proxy_to_pthread="${WESNOTH_PROXY_TO_PTHREAD:-${EXP_WESNOTH_PROXY_TO_PTHREAD:-0}
 pthread_pool_size="${WESNOTH_PTHREAD_POOL_SIZE:-${EXP_WESNOTH_PTHREAD_POOL_SIZE:-4}}"
 package_data="${WESNOTH_PACKAGE_DATA:-${EXP_WESNOTH_PACKAGE_DATA:-1}}"
 data_lz4="${WESNOTH_DATA_LZ4:-${EXP_WESNOTH_DATA_LZ4:-auto}}"
+# Match the released client: soundtrack as separate Opus files instead of inside wesnoth.data.
+opus_music="${WESNOTH_OPUS_MUSIC:-${EXP_WESNOTH_OPUS_MUSIC:-1}}"
 use_vcpkg="${WESNOTH_USE_VCPKG:-${EXP_WESNOTH_USE_VCPKG:-1}}"
 vcpkg_root="${WESNOTH_VCPKG_ROOT:-${EXP_WESNOTH_VCPKG_ROOT:-/vcpkg-cache/vcpkg}}"
 vcpkg_commit="${WESNOTH_VCPKG_COMMIT:-${EXP_WESNOTH_VCPKG_COMMIT:-}}"
@@ -87,6 +89,7 @@ docker run --rm \
     -e WESNOTH_PTHREAD_POOL_SIZE="${pthread_pool_size}" \
     -e WESNOTH_PACKAGE_DATA="${package_data}" \
     -e WESNOTH_DATA_LZ4="${data_lz4}" \
+    -e WESNOTH_OPUS_MUSIC="${opus_music}" \
     -e WESNOTH_USE_VCPKG="${use_vcpkg}" \
     -e WESNOTH_VCPKG_ROOT="${vcpkg_root}" \
     -e WESNOTH_VCPKG_COMMIT="${vcpkg_commit}" \
@@ -156,6 +159,7 @@ output_dir_abs="$(CDPATH= cd -- "${output_dir}" && pwd)"
     echo "WESNOTH_EXTRA_EM_LINK_FLAGS=${extra_em_link_flags}"
     echo "WESNOTH_PACKAGE_DATA=${package_data}"
     echo "WESNOTH_DATA_LZ4=${data_lz4}"
+    echo "WESNOTH_OPUS_MUSIC=${opus_music}"
     echo "WESNOTH_VCPKG_TARGET_TRIPLET=${vcpkg_target_triplet}"
     for artifact in index.html wesnoth.js wesnoth.wasm wesnoth.data wesnoth.data.js serve_coi.py; do
         artifact_path="${output_dir_abs}/${artifact}"

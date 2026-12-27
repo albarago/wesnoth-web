@@ -221,8 +221,17 @@ echo "Building wesnoth target"
 cmake --build "$build_dir" -j "$jobs" --target wesnoth
 
 echo "Collecting artifacts"
+# Remove the previous build first: a failed or skipped copy must not leave old files that look current.
 for ext in html js wasm data worker.js; do
-    find "$build_dir" -maxdepth 1 -type f -name "wesnoth*.${ext}" -exec cp -f {} "$output_dir/" \;
+    rm -f "$output_dir"/wesnoth*."$ext"
+done
+for ext in html js wasm data worker.js; do
+    for artifact in "$build_dir"/wesnoth*."$ext"; do
+        if [[ -f "$artifact" ]]; then cp -f "$artifact" "$output_dir/"; fi
+    done
+done
+for artifact in wesnoth.js wesnoth.wasm; do
+    [[ -s "$output_dir/$artifact" ]] || { echo "The build produced no $artifact" >&2; exit 1; }
 done
 
 # JSPI post-processing: Emscripten wraps all invoke_* imports with

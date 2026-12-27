@@ -297,6 +297,9 @@ async function main() {
   writeJson(resultOutPath, result);
 
   console.log(JSON.stringify(result));
+  if (result.classification !== "PASS_VISIBLE_PIXELS") {
+    process.exitCode = 1;
+  }
 }
 
 main().catch((err) => {
