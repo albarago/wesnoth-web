@@ -11,8 +11,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     ccache \
     cmake \
+    curl \
+    ffmpeg \
     file \
     flex \
+    gettext \
     git \
     libtool \
     ninja-build \
@@ -20,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     rsync \
     unzip \
+    xz-utils \
     zip \
     && rm -rf /var/lib/apt/lists/*
 
