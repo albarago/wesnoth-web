@@ -27,6 +27,7 @@
 #include "gui/dialogs/transient_message.hpp" // for show_transient_message
 #include "gui/dialogs/unit_attack.hpp"       // for unit_attack
 #include "gui/widgets/settings.hpp"          // for new_widgets
+#include "hotkey/command_executor.hpp"       // for command_executor
 #include "language.hpp"                      // for string_table, symbol_table
 #include "log.hpp"                           // for LOG_STREAM, logger, etc
 #include "map/map.hpp"                       // for gamemap
@@ -1174,18 +1175,50 @@ void mouse_handler::web_touch_deselect()
 	gui().unhighlight_reach();
 }
 
+bool mouse_handler::web_touch_can_recruit(const map_location& hex) const
+{
+	if(!pc_.get_map().is_castle(hex)
+		|| !pc_.get_hotkey_command_executor()->can_execute_command(hotkey::ui_command(hotkey::HOTKEY_RECRUIT, "recruit"))) {
+		return false;
+	}
+	wb::future_map planned_unit_map;
+	if(find_unit(hex)) {
+		return false;
+	}
+	// Any other selected unit is being ordered to move there.
+	const auto selected = find_unit(selected_hex_);
+	return selected
+		? selected->side() == side_num_ && selected->can_recruit() && pc_.gamestate().can_recruit_on(*selected, hex)
+		: pc_.gamestate().side_can_recruit_on(side_num_, hex);
+}
+
 /**
  * Touch taps follow select -> preview -> confirm:
  * - tap a reachable hex to preview the route, tap it again to move;
  * - tap an enemy to show the hexes the unit can attack from (best one chosen),
  *   tap another of them to switch, tap the enemy again for the attack dialog;
- * - tap the selected unit again, or a hex it can't reach, to deselect.
+ * - tap the selected unit again, or a hex it can't reach, to deselect;
+ * - double-tap an empty castle hex to recruit there. With the recruiting leader
+ *   selected any second tap does this, so a slow one can't walk it off the keep.
+ *   Dragging the leader still moves it.
  */
 void mouse_handler::web_touch_tap(const map_location& hex, bool browse)
 {
+	constexpr Uint32 double_tap_ms = 500;
+	const Uint32 now = SDL_GetTicks();
+	const bool double_tap = hex == web_touch_last_tap_ && now - web_touch_last_tap_time_ < double_tap_ms;
+	web_touch_last_tap_ = hex;
+	web_touch_last_tap_time_ = now;
 	const bool selected_on_press = web_touch_selected_on_press_;
 	web_touch_selected_on_press_ = false;
 	if(gui().view_locked() || selected_on_press) {
+		return;
+	}
+	if((double_tap || hex == web_touch_preview_) && web_touch_can_recruit(hex)) {
+		web_touch_last_tap_ = map_location();
+		web_touch_cancel(false);
+		last_hex_ = hex;
+		pc_.get_hotkey_command_executor()->recruit();
 		return;
 	}
 	map_location attack_from;
