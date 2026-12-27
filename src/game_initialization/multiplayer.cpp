@@ -752,6 +752,10 @@ void mp_manager::enter_wait_mode(int game_id, bool observe)
 			controller.play_game();
 		} catch(wesnoth_web::rejoin_match& match) {
 			match.game_id = game_id;
+			// A second loss before the host returned the sides: keep asking for them.
+			if(returning && match.sides.empty() && match.scenario == returning->scenario) {
+				match.sides = returning->sides;
+			}
 			throw;
 		}
 #else
@@ -793,8 +797,10 @@ void start_client(const std::string& host)
 #ifdef __EMSCRIPTEN__
 	utils::optional<wesnoth_web::rejoin_match> returning;
 	for(;;) {
+		bool connected = false;
 		try {
 			mp_manager session(host);
+			connected = true;
 			if(returning) {
 				session.rejoin(*returning);
 				returning.reset();
@@ -806,7 +812,9 @@ void start_client(const std::string& host)
 		} catch(const wesnoth_web::close_disconnected_match&) {
 			return;
 		} catch(const wesnothd_error& e) {
-			if(!returning) throw;
+			// Offer another attempt after a failed login or a lost link, not after the server
+			// ended the session, for example with a kick during the rejoined match.
+			if(!returning || (connected && !dynamic_cast<const wesnoth_web::socket_disconnected*>(&e))) throw;
 			if(gui2::show_message(_("Reconnect to server"), e.message + _("\nTry again?"),
 					gui2::dialogs::message::yes_no_buttons) != gui2::retval::OK) return;
 		}

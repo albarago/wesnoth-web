@@ -14,7 +14,8 @@
 namespace wesnoth_web {
 
 // OpenSSL negotiates with wesnothd. The WebSocket relay carries opaque bytes.
-template <class Error>
+// Closed is thrown when the peer ends the session cleanly with close_notify.
+template <class Error, class Closed = Error>
 class tls_client {
 public:
     tls_client(const std::string& hostname, const char* ca_file)
@@ -97,7 +98,7 @@ private:
         const int error = SSL_get_error(session_.get(), result);
         if (error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE) return false;
         if (SSL_get_verify_result(session_.get()) != X509_V_OK) throw Error("TLS peer verification failed");
-        if (error == SSL_ERROR_ZERO_RETURN) throw Error("TLS peer closed connection");
+        if (error == SSL_ERROR_ZERO_RETURN) throw Closed("TLS peer closed connection");
         throw Error("Upstream TLS protocol error");
     }
 

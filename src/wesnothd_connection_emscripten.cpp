@@ -31,6 +31,8 @@
 #include "browser_match_rejoin.hpp"
 #include "websocket_transport.hpp"
 
+#include "config.hpp"
+#include "gettext.hpp"
 #include "gui/dialogs/loading_screen.hpp"
 #include "log.hpp"
 #include "serialization/parser.hpp"
@@ -39,8 +41,11 @@
 
 #include <arpa/inet.h>
 #include <cstring>
+#include <ios>
 #include <limits>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 static lg::log_domain log_network("network");
@@ -51,10 +56,34 @@ static lg::log_domain log_network("network");
 
 // ── Implementation struct ───────────────────────────────────────────────
 
+namespace
+{
+// Used only inside this file. The exceptions the game sees store themselves for Lua when
+// constructed, so they must not be created until they are thrown out of this class.
+struct transport_error : std::runtime_error { using std::runtime_error::runtime_error; };
+struct transport_lost : transport_error { using transport_error::transport_error; };
+struct transport_closed : transport_error { using transport_error::transport_error; };
+
+struct connection_failure
+{
+	std::string message;
+	bool lost;
+};
+}
+
 struct ws_wesnothd_impl
 {
 	ws_wesnothd_impl(const std::string& host, const std::string& service) : stream(host, service) {}
-	wesnoth_web::websocket_transport<wesnothd_error, wesnoth_web::socket_disconnected> stream;
+	wesnoth_web::websocket_transport<transport_error, transport_lost, transport_closed> stream;
+
+	/** Why the connection ended. Reported once every received message has been delivered. */
+	std::optional<connection_failure> failure;
+
+	/** Nothing more can be read. A failed write alone leaves received data to deliver first. */
+	bool read_finished = false;
+
+	/** The reason from the last message, if that was an [error] such as a kick or a ban. */
+	std::string server_reason;
 
 	// Receive buffer — accumulated from JS WebSocket callbacks
 	std::vector<uint8_t> recv_buf;
@@ -71,6 +100,37 @@ struct ws_wesnothd_impl
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
+/** Runs a transport operation. Records a failure instead of throwing it, and returns false. */
+template<typename Operation>
+static bool run_transport(ws_wesnothd_impl& s, Operation operation)
+{
+	try {
+		operation();
+		return true;
+	} catch(const transport_lost& e) {
+		LOG_NW << "wesnothd WS: " << e.what();
+		s.failure = connection_failure{_("Disconnected from server."), true};
+	} catch(const transport_closed& e) {
+		LOG_NW << "wesnothd WS: " << e.what();
+		s.failure = connection_failure{_("Disconnected from server."), false};
+	} catch(const transport_error& e) {
+		ERR_NW << "wesnothd WS: " << e.what();
+		s.failure = connection_failure{e.what(), false};
+	}
+	return false;
+}
+
+[[noreturn]] static void throw_failure(const ws_wesnothd_impl& s)
+{
+	if(!s.server_reason.empty()) {
+		throw wesnoth_web::connection_ended(s.server_reason);
+	}
+	if(s.failure->lost) {
+		throw wesnoth_web::socket_disconnected(s.failure->message);
+	}
+	throw wesnoth_web::connection_ended(s.failure->message);
+}
+
 /** Try to decode complete messages from recv_buf into recv_queue. */
 static void try_decode_messages(ws_wesnothd_impl& s)
 {
@@ -78,7 +138,9 @@ static void try_decode_messages(ws_wesnothd_impl& s)
 		uint32_t net_size;
 		std::memcpy(&net_size, s.recv_buf.data(), 4);
 		const auto payload_size = ntohl(net_size);
-		if(payload_size > std::numeric_limits<std::size_t>::max() - 4) throw wesnothd_error("Invalid game packet length");
+		if(payload_size > std::numeric_limits<std::size_t>::max() - 4) {
+			throw transport_error("Invalid game packet length");
+		}
 
 		if(s.recv_buf.size() < 4 + payload_size) {
 			// Incomplete message — wait for more data
@@ -96,7 +158,18 @@ static void try_decode_messages(ws_wesnothd_impl& s)
 			s.recv_buf.begin() + 4 + payload_size);
 
 		std::istringstream is(payload);
-		config data = io::read_gz(is);
+		config data;
+		try {
+			data = io::read_gz(is);
+		} catch(const config::error& e) {
+			throw transport_error("Invalid data received from the server: " + e.message);
+		} catch(const std::ios_base::failure& e) {
+			throw transport_error(std::string("Invalid data received from the server: ") + e.what());
+		}
+
+		// Kicks and bans carry no error code. Login prompts do, and are not a reason for closing.
+		const config& error = data.child_or_empty("error");
+		s.server_reason = error["error_code"].empty() ? error["message"].str() : "";
 
 		s.recv_queue.emplace(std::move(data));
 		s.bytes_to_read = 0;
@@ -105,14 +178,27 @@ static void try_decode_messages(ws_wesnothd_impl& s)
 }
 
 wesnothd_connection::wesnothd_connection(const std::string& host, const std::string& service)
-	: impl_(std::make_unique<ws_wesnothd_impl>(host, service))
-{}
+{
+	try {
+		impl_ = std::make_unique<ws_wesnothd_impl>(host, service);
+	} catch(const transport_error& e) {
+		throw wesnoth_web::connection_ended(_("Connection failed: ") + e.what());
+	}
+}
 
 wesnothd_connection::~wesnothd_connection() = default;
 
 void wesnothd_connection::wait_for_handshake()
 {
-	while(!impl_->stream.handshake()) {
+	auto& s = *impl_;
+	bool ready = false;
+	while(true) {
+		if(!run_transport(s, [&] { ready = s.stream.handshake(); })) {
+			throw wesnoth_web::connection_ended(_("Connection failed: ") + s.failure->message);
+		}
+		if(ready) {
+			return;
+		}
 		gui2::dialogs::loading_screen::spin();
 		emscripten_sleep(1);
 	}
@@ -126,7 +212,6 @@ bool wesnothd_connection::using_tls() const
 void wesnothd_connection::send_data(const configr_of& request)
 {
 	auto& s = *impl_;
-
 
 	// Serialize to gzipped WML
 	std::ostringstream os;
@@ -142,7 +227,11 @@ void wesnothd_connection::send_data(const configr_of& request)
 	s.bytes_to_write = send_buf.size();
 	s.bytes_written = 0;
 
-	s.stream.send(send_buf, [] { emscripten_sleep(1); });
+	// Like the stock client, report a failed write from receive_data, after the messages
+	// that arrived before it. The server may have said why it closed the connection.
+	if(s.failure || !run_transport(s, [&] { s.stream.send(send_buf, [] { emscripten_sleep(1); }); })) {
+		return;
+	}
 
 	s.bytes_written = s.bytes_to_write;
 	DBG_NW << "wesnothd WS: sent " << send_buf.size() << " bytes";
@@ -152,15 +241,27 @@ bool wesnothd_connection::receive_data(config& result)
 {
 	auto& s = *impl_;
 
-	if(s.recv_queue.empty()) {
-		s.stream.receive(s.recv_buf);
-		try_decode_messages(s);
+	if(s.recv_queue.empty() && !s.read_finished) {
+		s.read_finished = !run_transport(s, [&] { s.stream.receive(s.recv_buf); });
+		try {
+			try_decode_messages(s);
+		} catch(const transport_error& e) {
+			// The stream cannot be read past a bad packet.
+			ERR_NW << "wesnothd WS: " << e.what();
+			s.recv_buf.clear();
+			s.read_finished = true;
+			s.failure = connection_failure{e.what(), false};
+		}
 	}
 
 	if(!s.recv_queue.empty()) {
 		result.swap(s.recv_queue.front());
 		s.recv_queue.pop();
 		return true;
+	}
+
+	if(s.failure) {
+		throw_failure(s);
 	}
 
 	return false;
