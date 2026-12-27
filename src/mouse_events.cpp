@@ -352,6 +352,12 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 
 void mouse_handler::show_reach_for_unit(const unit_ptr& un)
 {
+#ifdef __EMSCRIPTEN__
+	// Otherwise a unit deselected by a second tap would look selected again at once.
+	if(web_touch_input_) {
+		return;
+	}
+#endif
 	if( (!selected_hex_.valid()) && un && current_paths_.destinations.empty() &&
 		 !gui().fogged(un->get_location()))
 	{

@@ -74,6 +74,11 @@ bool mouse_handler_base::is_dragging() const
 
 void mouse_handler_base::mouse_motion_event(const SDL_MouseMotionEvent& event, const bool browse)
 {
+#ifdef __EMSCRIPTEN__
+	if(event.which != SDL_TOUCH_MOUSEID) {
+		web_touch_input_ = false;
+	}
+#endif
 	mouse_motion(event.x, event.y, browse);
 }
 
@@ -196,6 +201,9 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 	}
 
 	show_menu_ = false;
+#ifdef __EMSCRIPTEN__
+	web_touch_input_ = event.which == SDL_TOUCH_MOUSEID;
+#endif
 	map_location loc = gui().hex_clicked_on(event.x, event.y);
 	mouse_update(browse, loc);
 
