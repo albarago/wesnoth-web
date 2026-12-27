@@ -1252,6 +1252,9 @@ void flush_cache()
 {
 	music_cache.clear();
 	sound_cache.clear();
+#ifdef __EMSCRIPTEN__
+	emscripten::flush_cache();
+#endif
 }
 
 } // end namespace sound

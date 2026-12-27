@@ -45,7 +45,10 @@ bool is_playing();
 /** True if currently fading in or out. */
 bool is_fading();
 
-/** Suspend the AudioContext (pause playback). */
+/**
+ * Suspend the AudioContext (pause playback). Sets Module._webAudio.enginePaused, so that
+ * the page does not resume music the player asked to stop in the background.
+ */
 void pause();
 
 /** Resume a suspended AudioContext. */
@@ -62,6 +65,9 @@ void set_volume(int vol);
  * @return SDL-style volume 0-128
  */
 int get_volume();
+
+/** Forget decoded music and sounds, because the files behind their names may have changed. */
+void flush_cache();
 
 namespace sfx {
 

@@ -24,6 +24,9 @@
 // State lives on Module._webAudio to survive across EM_JS calls.
 // AudioContext is created lazily on first play().
 // Decoded AudioBuffers are cached by filename in a Map.
+//
+// A context can be "suspended" or, on iOS, "interrupted". Resume it from any state
+// except "running" and "closed".
 // ---------------------------------------------------------------------------
 
 // Initialize the Web Audio state object on Module (idempotent).
@@ -36,14 +39,43 @@ EM_JS(void, wa_ensure_init, (), {
 		sourceGain: null,
 		playing: false,
 		fading: false,
+		enginePaused: false,  // the engine paused the music; the page must not resume it
 		volume: 1.0,
 		fadeTimer: 0,
-		cache: new Map(),
-		cacheOrder: [],
+		cache: new Map(),     // least recently used first
 		retryAfter: new Map(),
 		request: null,
 		pending: false,
 		playGen: 0
+	};
+
+	// A decoded song takes about 23 MB per minute. Keep the named one for looping, and
+	// others only while they fit in a small budget meant for short victory and defeat tunes.
+	Module._webAudio.trimCache = function(keep) {
+		var wa = Module._webAudio;
+		var budget = 24 * 1024 * 1024;
+		Array.from(wa.cache.keys()).reverse().forEach(function(name) {
+			if (name === keep) return;
+			var buffer = wa.cache.get(name);
+			budget -= buffer.length * buffer.numberOfChannels * 4;
+			if (budget < 0) wa.cache["delete"](name);
+		});
+	};
+
+	// Stop the current source and let go of its decoded samples.
+	Module._webAudio.dropSource = function() {
+		var wa = Module._webAudio;
+		var source = wa.source;
+		wa.source = null;
+		if (source) {
+			source.onended = null;
+			try { source.stop(); } catch(e) {}
+			source.disconnect();
+			wa.sourceGain.disconnect();
+			wa.sourceGain = null;
+		}
+		if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
+		wa.fading = false;
 	};
 });
 
@@ -58,9 +90,11 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		wa.masterGain.connect(wa.ctx.destination);
 	}
 
-	// Resume if suspended (browser autoplay policy).
-	if (wa.ctx.state === "suspended") {
-		wa.ctx.resume();
+	// Starting a track ends a pause, as in SDL_mixer. A blocked resume is retried by the
+	// page on the next user gesture.
+	wa.enginePaused = false;
+	if (wa.ctx.state !== "running" && wa.ctx.state !== "closed") {
+		wa.ctx.resume()["catch"](function() {});
 	}
 
 	var name = UTF8ToString(name_ptr);
@@ -72,11 +106,7 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		// Guard against stale decode callbacks for superseded tracks.
 		if (wa.playGen !== gen) return;
 
-		// Stop current source if any.
-		if (wa.source) {
-			try { wa.source.onended = null; wa.source.stop(); } catch(e) {}
-		}
-		if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
+		wa.dropSource();
 
 		var source = wa.ctx.createBufferSource();
 		var gain = wa.ctx.createGain();
@@ -104,9 +134,8 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		source.onended = function() {
 			// Only mark not-playing if this is still the current source.
 			if (wa.source === source) {
-				wa.source = null;
+				wa.dropSource();
 				wa.playing = wa.pending;
-				wa.fading = false;
 			}
 		};
 
@@ -116,13 +145,16 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		wa.playing = true;
 	}
 
+	// Release the previous song before decoding this one.
+	wa.trimCache(name);
+
 	// Check JS-side decoded AudioBuffer cache.
 	if (wa.cache.has(name)) {
-		// Touch LRU order so recently-played tracks aren't evicted.
-		var idx = wa.cacheOrder.indexOf(name);
-		if (idx !== -1) wa.cacheOrder.splice(idx, 1);
-		wa.cacheOrder.push(name);
-		startPlayback(wa.cache.get(name));
+		// Move the track to the most recently used end.
+		var cached = wa.cache.get(name);
+		wa.cache["delete"](name);
+		wa.cache.set(name, cached);
+		startPlayback(cached);
 		return;
 	}
 
@@ -159,6 +191,7 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 	} else {
 		encoded = Promise.resolve(HEAPU8.slice(data, data + len).buffer);
 	}
+	var cache = wa.cache;
 	encoded.then(function(bytes) {
 		if (wa.playGen !== gen) return null;
 		return wa.ctx.decodeAudioData(bytes);
@@ -167,13 +200,10 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		wa.request = null;
 		wa.pending = false;
 		wa.retryAfter.delete(name);
-		// LRU cache: keep at most 3 decoded AudioBuffers.
-		wa.cache.set(name, decoded);
-		var idx = wa.cacheOrder.indexOf(name);
-		if (idx !== -1) wa.cacheOrder.splice(idx, 1);
-		wa.cacheOrder.push(name);
-		while (wa.cacheOrder.length > 3) {
-			wa.cache["delete"](wa.cacheOrder.shift());
+		// Do not cache a track read before the cache was flushed.
+		if (wa.cache === cache) {
+			cache.set(name, decoded);
+			wa.trimCache(name);
 		}
 		startPlayback(decoded);
 	})["catch"](function(err) {
@@ -181,14 +211,8 @@ EM_JS(void, wa_play, (const char* name_ptr, const uint8_t* data, int len, int fa
 		wa.request = null;
 		wa.pending = false;
 		wa.retryAfter.set(name, Date.now() + 30000);
-		if (wa.source) {
-			wa.source.onended = null;
-			try { wa.source.stop(); } catch(e) {}
-			wa.source = null;
-		}
-		if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
+		wa.dropSource();
 		wa.playing = false;
-		wa.fading = false;
 		console.error("[Web Audio] could not play " + name + ":", err);
 	});
 });
@@ -199,13 +223,8 @@ EM_JS(void, wa_halt, (), {
 	++wa.playGen; // invalidate any pending decode callbacks
 	wa.pending = false;
 	if (wa.request) { wa.request.abort(); wa.request = null; }
-	if (wa.source) {
-		try { wa.source.onended = null; wa.source.stop(); } catch(e) {}
-	}
-	wa.source = null;
-	if (wa.fadeTimer) { clearTimeout(wa.fadeTimer); wa.fadeTimer = 0; }
+	wa.dropSource();
 	wa.playing = false;
-	wa.fading = false;
 });
 
 EM_JS(void, wa_fade_out, (int ms), {
@@ -229,8 +248,7 @@ EM_JS(void, wa_fade_out, (int ms), {
 		wa.fading = false;
 		wa.fadeTimer = 0;
 		if (wa.source === src) {
-			try { src.onended = null; src.stop(); } catch(e) {}
-			wa.source = null;
+			wa.dropSource();
 			wa.playing = false;
 		}
 	}, ms);
@@ -248,21 +266,34 @@ EM_JS(int, wa_is_fading, (), {
 
 EM_JS(void, wa_pause, (), {
 	var wa = Module._webAudio;
-	if (wa && wa.ctx && wa.ctx.state === "running") {
-		wa.ctx.suspend();
+	if (wa && wa.ctx && wa.ctx.state !== "closed") {
+		wa.enginePaused = true;
+		wa.ctx.suspend()["catch"](function() {});
 	}
 });
 
 EM_JS(void, wa_resume, (), {
 	var wa = Module._webAudio;
-	if (wa && wa.ctx && wa.ctx.state === "suspended") {
-		wa.ctx.resume();
+	if (!wa) return;
+	wa.enginePaused = false;
+	if (wa.ctx && wa.ctx.state !== "running" && wa.ctx.state !== "closed") {
+		wa.ctx.resume()["catch"](function() {});
+	}
+});
+
+EM_JS(void, wa_flush_cache, (), {
+	// Decodes still running keep a reference to the old maps and leave the new ones alone.
+	if (Module._webAudio) {
+		Module._webAudio.cache = new Map();
+		Module._webAudio.retryAfter.clear();
+	}
+	if (Module._webAudioSfx) {
+		Module._webAudioSfx.cache = new Map();
 	}
 });
 
 EM_JS(void, wa_set_volume, (double vol01), {
 	var wa = Module._webAudio;
-	if (!wa) return;
 	wa.volume = vol01;
 	if (wa.masterGain) {
 		wa.masterGain.gain.setValueAtTime(vol01, wa.ctx.currentTime);
@@ -321,12 +352,19 @@ void set_volume(int vol)
 {
 	// SDL volume is 0-128 (MIX_MAX_VOLUME=128), map to 0.0-1.0
 	double v = (vol < 0) ? 0.0 : (vol > 128) ? 1.0 : vol / 128.0;
+	// The volume is set at startup, before the first track creates the state.
+	wa_ensure_init();
 	wa_set_volume(v);
 }
 
 int get_volume()
 {
 	return static_cast<int>(wa_get_volume() * 128.0);
+}
+
+void flush_cache()
+{
+	wa_flush_cache();
 }
 
 } // namespace emscripten
@@ -382,11 +420,24 @@ EM_JS(void, wa_sfx_ensure_init, (), {
 		groupGain: groupGain,
 		channelGroup: channelGroup,
 		groupRange: groupRange,
-		channels: new Array(32).fill(null),  // active source info per channel
+		channels: new Array(32).fill(null),  // reserved or playing sound per channel
 		finishedQueue: [],
-		cache: new Map(),
-		cacheOrder: [],
+		cache: new Map(),                    // least recently used first
 		maxCache: 64
+	};
+
+	// Free a channel. A sound that is still decoding finds its slot gone and never starts.
+	Module._webAudioSfx.release = function(ch) {
+		var sfx = Module._webAudioSfx;
+		var slot = sfx.channels[ch];
+		if (!slot) return;
+		sfx.channels[ch] = null;
+		sfx.finishedQueue.push(ch);
+		if (slot.source) {
+			slot.source.onended = null;
+			try { slot.source.stop(); } catch(e) {}
+			slot.distGain.disconnect();
+		}
 	};
 });
 
@@ -396,19 +447,29 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 	var sfx = Module._webAudioSfx;
 	var ctx = sfx.ctx;
 
-	// Resume if suspended (browser autoplay policy).
-	if (ctx.state === "suspended") ctx.resume();
-
-	// Stop any existing source on this channel.
-	var old = sfx.channels[ch];
-	if (old) {
-		try { old.source.onended = null; old.source.stop(); } catch(e) {}
-		sfx.channels[ch] = null;
+	// Resume if the browser blocked or interrupted the context.
+	if (ctx.state !== "running" && ctx.state !== "closed") {
+		ctx.resume()["catch"](function() {});
 	}
+
+	// Reserve the channel now. Decoding is asynchronous, and until it ends another sound
+	// must not pick this channel, and halting the channel must cancel this sound.
+	if (sfx.channels[ch]) {
+		sfx.release(ch);
+		sfx.finishedQueue.pop();  // the channel changes hands, it does not become free
+	}
+	var slot = { source: null, fadeGain: null, distGain: null, distance: distance };
+	sfx.channels[ch] = slot;
 
 	var name = UTF8ToString(name_ptr);
 
+	function fail(err) {
+		if (sfx.channels[ch] === slot) sfx.release(ch);
+		console.error("[Web Audio SFX] could not play " + name + ":", err);
+	}
+
 	function startPlayback(decoded) {
+		if (sfx.channels[ch] !== slot) return;
 		var source = ctx.createBufferSource();
 		var fadeGain = ctx.createGain();
 		var distGain = ctx.createGain();
@@ -419,7 +480,7 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 		distGain.connect(sfx.groupGain[group]);
 
 		// Distance attenuation: 0 = full volume, 255 = silent.
-		var dist01 = 1.0 - (distance / 255.0);
+		var dist01 = 1.0 - (slot.distance / 255.0);
 		distGain.gain.setValueAtTime(dist01, ctx.currentTime);
 
 		// Fade in.
@@ -434,7 +495,11 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 		// Looping. A scheduled stop may only be set after start(); browsers throw
 		// InvalidStateError for stop() on a source that has not started.
 		var stopAfter = 0;
-		if (repeats === -1) {
+		if (loop_ms > 0) {
+			// A time limit repeats the sound until it expires, whatever the repeat count.
+			source.loop = true;
+			stopAfter = loop_ms / 1000.0;
+		} else if (repeats === -1) {
 			source.loop = true;
 		} else if (repeats > 0) {
 			source.loop = true;
@@ -442,19 +507,12 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 			stopAfter = decoded.duration * (repeats + 1);
 		}
 
-		// Auto-stop after loop_ms (only if we didn't already schedule a stop).
-		if (loop_ms > 0 && repeats <= 0) {
-			stopAfter = loop_ms / 1000.0;
-		}
-
-		var slot = { source: source, fadeGain: fadeGain, distGain: distGain };
-		sfx.channels[ch] = slot;
+		slot.source = source;
+		slot.fadeGain = fadeGain;
+		slot.distGain = distGain;
 
 		source.onended = function() {
-			if (sfx.channels[ch] === slot) {
-				sfx.channels[ch] = null;
-				sfx.finishedQueue.push(ch);
-			}
+			if (sfx.channels[ch] === slot) sfx.release(ch);
 		};
 
 		var startedAt = ctx.currentTime;
@@ -465,11 +523,13 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 	}
 
 	// Check decoded AudioBuffer cache.
-	if (sfx.cache.has(name)) {
-		var idx = sfx.cacheOrder.indexOf(name);
-		if (idx !== -1) sfx.cacheOrder.splice(idx, 1);
-		sfx.cacheOrder.push(name);
-		startPlayback(sfx.cache.get(name));
+	var cache = sfx.cache;
+	if (cache.has(name)) {
+		// Move the sound to the most recently used end.
+		var cached = cache.get(name);
+		cache["delete"](name);
+		cache.set(name, cached);
+		try { startPlayback(cached); } catch(e) { fail(e); }
 		return;
 	}
 
@@ -477,32 +537,20 @@ EM_JS(void, wa_sfx_play, (const char* name_ptr, const uint8_t* data, int len,
 	var buf = new Uint8Array(HEAPU8.buffer, data, len).slice();
 
 	ctx.decodeAudioData(buf.buffer).then(function(decoded) {
-		// LRU cache.
-		sfx.cache.set(name, decoded);
-		var idx = sfx.cacheOrder.indexOf(name);
-		if (idx !== -1) sfx.cacheOrder.splice(idx, 1);
-		sfx.cacheOrder.push(name);
-		while (sfx.cacheOrder.length > sfx.maxCache) {
-			sfx.cache["delete"](sfx.cacheOrder.shift());
+		// Do not cache a sound read before the cache was flushed.
+		if (sfx.cache === cache) {
+			cache.set(name, decoded);
+			while (cache.size > sfx.maxCache) {
+				cache["delete"](cache.keys().next().value);
+			}
 		}
-		// Only play if channel hasn't been reassigned during decode.
-		if (sfx.channels[ch] === null) {
-			startPlayback(decoded);
-		}
-	})["catch"](function(err) {
-		console.error("[Web Audio SFX] decode error for " + name + ":", err);
-	});
+		startPlayback(decoded);
+	})["catch"](fail);
 });
 
 EM_JS(void, wa_sfx_halt_channel, (int ch), {
 	var sfx = Module._webAudioSfx;
-	if (!sfx) return;
-	var slot = sfx.channels[ch];
-	if (slot) {
-		try { slot.source.onended = null; slot.source.stop(); } catch(e) {}
-		sfx.channels[ch] = null;
-		sfx.finishedQueue.push(ch);
-	}
+	if (sfx) sfx.release(ch);
 });
 
 EM_JS(void, wa_sfx_halt_group, (int group), {
@@ -510,21 +558,16 @@ EM_JS(void, wa_sfx_halt_group, (int group), {
 	if (!sfx) return;
 	var range = sfx.groupRange[group];
 	if (!range) return;
-	for (var ch = range[0]; ch <= range[1]; ch++) {
-		var slot = sfx.channels[ch];
-		if (slot) {
-			try { slot.source.onended = null; slot.source.stop(); } catch(e) {}
-			sfx.channels[ch] = null;
-			sfx.finishedQueue.push(ch);
-		}
-	}
+	for (var ch = range[0]; ch <= range[1]; ch++) sfx.release(ch);
 });
 
 EM_JS(void, wa_sfx_set_distance, (int ch, int distance), {
 	var sfx = Module._webAudioSfx;
 	if (!sfx) return;
 	var slot = sfx.channels[ch];
-	if (slot) {
+	if (!slot) return;
+	slot.distance = distance;  // used at the start if the sound is still decoding
+	if (slot.source) {
 		var dist01 = 1.0 - (distance / 255.0);
 		slot.distGain.gain.setValueAtTime(dist01, sfx.ctx.currentTime);
 	}
