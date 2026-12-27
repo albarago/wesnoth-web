@@ -30,8 +30,10 @@
 
 #include <emscripten.h>
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cstring>
+#include <optional>
 #include <sstream>
 #include <vector>
 
@@ -111,6 +113,11 @@ EM_JS(int, wa_ws_send, (int id, const uint8_t* data, int len), {
 	}
 });
 
+EM_JS(double, wa_ws_buffered, (int id), {
+	var conn = Module._wsConns ? Module._wsConns[id] : null;
+	return conn && conn.ws ? Number(conn.ws.bufferedAmount) || 0 : 0;
+});
+
 EM_JS(int, wa_ws_recv_available, (int id), {
 	var conn = Module._wsConns ? Module._wsConns[id] : null;
 	return conn ? conn.recvLen : 0;
@@ -152,6 +159,14 @@ EM_JS(void, wa_ws_close, (int id), {
 namespace network_asio
 {
 
+namespace
+{
+// The relay socket drops the connection when too much unsent data piles up. Keep the backlog
+// well below that, and limit each poll so that a large upload still updates its dialog.
+constexpr std::size_t max_send_backlog = 4 * 1024 * 1024;
+constexpr std::size_t max_send_per_poll = 1024 * 1024;
+}
+
 enum class ws_state
 {
 	CONNECTING,
@@ -167,6 +182,13 @@ struct ws_connection_impl
 	bool done = false;
 
 	config* response_ptr = nullptr;
+
+	// Request being sent. poll() hands it to the socket as the backlog drains.
+	std::vector<uint8_t> send_buf;
+	std::size_t send_offset = 0;
+
+	/** Why the connection ended. Thrown once the data received before it has been examined. */
+	std::optional<error> failure;
 
 	// Receive buffer — accumulated from JS WebSocket callbacks
 	std::vector<uint8_t> recv_buf;
@@ -202,7 +224,31 @@ std::size_t connection::poll()
 		break;
 
 	case ws_state::TRANSFERRING: {
-		s.stream.receive(s.recv_buf);
+		if(!s.failure) {
+			try {
+				s.stream.receive(s.recv_buf);
+				std::size_t budget = max_send_per_poll;
+				while(budget > 0 && s.send_offset < s.send_buf.size()
+						&& s.stream.buffered() < max_send_backlog) {
+					const auto sent = s.stream.send_some(s.send_buf.data() + s.send_offset,
+						s.send_buf.size() - s.send_offset);
+					if(sent == 0) {
+						break;
+					}
+					s.send_offset += sent;
+					budget -= std::min(budget, sent);
+				}
+				const std::size_t unsent = s.send_buf.size() - s.send_offset + s.stream.buffered();
+				s.bytes_written = s.bytes_to_write - std::min(s.bytes_to_write, unsent);
+				if(s.send_offset == s.send_buf.size()) {
+					s.send_buf = {};
+					s.send_offset = 0;
+				}
+			} catch(const error& e) {
+				s.failure = e;
+			}
+		}
+
 		// Step 1: Read the 4-byte payload size header
 		if(!s.payload_size_known && s.recv_buf.size() >= 4) {
 			uint32_t net_size;
@@ -220,7 +266,10 @@ std::size_t connection::poll()
 		}
 
 		// Step 2: Check if full payload has arrived
-		if(s.payload_size_known && s.recv_buf.size() >= s.expected_payload_size) {
+		// A reply to an unfinished upload counts only if the server has hung up; otherwise
+		// the rest of the request still has to be sent.
+		if(s.payload_size_known && s.recv_buf.size() >= s.expected_payload_size
+				&& (s.send_buf.empty() || s.failure)) {
 			// Deserialize the gzipped WML response
 			std::string payload(
 				reinterpret_cast<const char*>(s.recv_buf.data()),
@@ -239,8 +288,14 @@ std::size_t connection::poll()
 			s.expected_payload_size = 0;
 			s.bytes_to_read = 0;
 			s.bytes_to_write = 0;
+			s.send_buf = {};
+			s.send_offset = 0;
 			LOG_NW << "WebSocket transfer complete";
 			return 1;
+		}
+
+		if(s.failure) {
+			throw *s.failure;
 		}
 		break;
 	}
@@ -278,20 +333,16 @@ void connection::transfer(const config& request, config& response)
 
 	// Build wire message: [4-byte BE length][gzipped WML]
 	uint32_t payload_size = htonl(static_cast<uint32_t>(data.size()));
-	std::vector<uint8_t> send_buf(4 + data.size());
-	std::memcpy(send_buf.data(), &payload_size, 4);
-	std::memcpy(send_buf.data() + 4, data.data(), data.size());
+	s.send_buf.resize(4 + data.size());
+	std::memcpy(s.send_buf.data(), &payload_size, 4);
+	std::memcpy(s.send_buf.data() + 4, data.data(), data.size());
+	s.send_offset = 0;
 
-	s.bytes_to_write = send_buf.size();
+	s.bytes_to_write = s.send_buf.size();
 	s.bytes_written = 0;
 	s.bytes_to_read = 0;
 	s.bytes_read = 0;
-
-	s.stream.send(send_buf, [] { emscripten_sleep(1); });
-
-	// WebSocket send is non-blocking (data is in browser's send buffer)
-	s.bytes_written = s.bytes_to_write;
-	DBG_NW << "Transfer: sent " << send_buf.size() << " bytes";
+	DBG_NW << "Transfer: sending " << s.send_buf.size() << " bytes";
 }
 
 void connection::cancel()
@@ -299,6 +350,8 @@ void connection::cancel()
 	impl_->stream.close();
 	impl_->done = true;
 	impl_->state = ws_state::IDLE;
+	impl_->send_buf = {};
+	impl_->send_offset = 0;
 	impl_->bytes_to_write = 0;
 	impl_->bytes_written = 0;
 	impl_->bytes_to_read = 0;
