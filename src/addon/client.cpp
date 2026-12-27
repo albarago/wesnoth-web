@@ -505,7 +505,7 @@ bool addons_client::install_addon(config& archive_cfg, const addon_info& info)
 {
 	const cursor::setter cursor_setter(cursor::WAIT);
 #ifdef __EMSCRIPTEN__
-	const bool new_directory = !filesystem::file_exists(filesystem::get_addons_dir() + "/" + info.id);
+	filesystem::emscripten::addon_install installation(info.id);
 #endif
 
 	utils::string_map i18n_symbols;
@@ -574,15 +574,13 @@ bool addons_client::install_addon(config& archive_cfg, const addon_info& info)
 	write_addon_install_info(info.id, info_cfg);
 
 #ifdef __EMSCRIPTEN__
-	while(!filesystem::emscripten::syncfs_and_wait()) {
+	while(!filesystem::emscripten::syncfs_and_wait(filesystem::get_addons_dir() + "/" + info.id)) {
 		const auto message = VGETTEXT("The browser could not save the add-on <i>$addon_title</i> to site storage. Free some space and retry saving?", i18n_symbols);
 		if(gui2::show_message(_("Add-ons Manager"), message, gui2::dialogs::message::yes_no_buttons, true) != gui2::retval::OK) {
-			if(new_directory) {
-				remove_local_addon(info.id);
-			}
 			return false;
 		}
 	}
+	installation.keep();
 #endif
 	return true;
 }

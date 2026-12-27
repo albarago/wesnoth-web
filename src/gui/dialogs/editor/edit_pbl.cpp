@@ -19,6 +19,9 @@
 #include "addon/validation.hpp"
 #include "editor/editor_common.hpp"
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "gettext.hpp"
 #include "gui/dialogs/editor/edit_pbl_translation.hpp"
 #include "gui/dialogs/file_dialog.hpp"
@@ -240,6 +243,11 @@ void editor_edit_pbl::post_show()
 	config_writer out(wml_stream, false);
 	out.write(create_cfg());
 	filesystem::write_file(pbl_, wml_stream.str());
+#ifdef __EMSCRIPTEN__
+	if(!filesystem::emscripten::syncfs_and_wait(pbl_)) {
+		gui2::show_error_message(_("Could not save to browser storage. Keep this tab open and try saving again."));
+	}
+#endif
 }
 
 config editor_edit_pbl::create_cfg()

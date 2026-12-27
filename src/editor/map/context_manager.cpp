@@ -33,6 +33,9 @@
 #include "team.hpp"
 
 #include "preferences/preferences.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 
 #include "gui/dialogs/edit_text.hpp"
 #include "gui/dialogs/prompt.hpp"
@@ -271,6 +274,9 @@ void context_manager::change_addon_id()
 		for(std::unique_ptr<map_context>& context : map_contexts_) {
 			context->set_addon_id(current_addon_);
 		}
+#ifdef __EMSCRIPTEN__
+		filesystem::emscripten::syncfs();
+#endif
 	}
 }
 

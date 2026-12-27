@@ -55,6 +55,64 @@
       @media (pointer: coarse) { #play-display-toggle { min-height: 44px; min-width: 44px; } }
       #play-display-status { margin: 4px 0 0; line-height: 1.4; }
 
+      .game-notice {
+        position: fixed;
+        z-index: 9;
+        top: max(6px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        width: max-content;
+        max-width: min(30rem, calc(100vw - 16px));
+        padding: 8px 12px;
+        color: #fff0cc;
+        background: #221a12;
+        border: 1px solid #a58a52;
+        border-radius: 6px;
+        box-shadow: 0 4px 14px #000a;
+        font: 14px/1.4 system-ui, sans-serif;
+        touch-action: manipulation;
+      }
+      .game-notice[hidden], .game-notice [hidden] { display: none; }
+      /* Stay clear of the fullscreen button. */
+      @media (max-width: 760px) { .game-notice { top: calc(max(6px, env(safe-area-inset-top)) + 48px); } }
+      .game-notice p { margin: 0; }
+      .game-notice div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      .game-notice button, #import-dialog button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 4px 12px;
+        color: inherit;
+        background: #283039;
+        border: 1px solid #a59270;
+        border-radius: 5px;
+        font: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .game-notice :focus-visible, #import-dialog :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
+      body:has(#import-dialog[open]) { touch-action: auto; }
+      #import-dialog {
+        box-sizing: border-box;
+        width: min(32rem, calc(100vw - 20px));
+        max-height: calc(100dvh - 20px);
+        padding: 14px 16px;
+        overflow: auto;
+        color: #fff5db;
+        background: #181f27;
+        border: 1px solid #d4b57c;
+        border-radius: 8px;
+        box-shadow: 0 6px 24px #000b;
+        font: 16px/1.4 system-ui, sans-serif;
+        touch-action: pan-y;
+      }
+      #import-dialog::backdrop { background: #080c14a6; }
+      #import-dialog h2 { margin: 0 0 8px; font: 500 20px/1.2 Georgia, serif; color: #f2d79f; }
+      #import-dialog p { margin: 8px 0; }
+      #import-dialog ul { max-height: 30dvh; margin: 8px 0; padding-left: 20px; overflow: auto; overflow-wrap: anywhere; }
+      #import-dialog form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      #import-dialog button:first-of-type { background: #20505e; }
+
       #game-frame { position: relative; flex: none; }
       #mp-registration { position: absolute; touch-action: manipulation; }
       #mp-registration:focus-visible { outline: 2px solid #fff0aa; outline-offset: -2px; }
@@ -150,7 +208,7 @@
       #loading-transfer { font-variant-numeric: tabular-nums; }
       #loading-transfer span { white-space: nowrap; }
       #loading-amount { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
-      #loading-credits, #session-action, #loading-credits-dialog button {
+      #loading-credits, #session-action, #session-download, #loading-credits-dialog button {
         min-width: 95px;
         min-height: 40px;
         color: #f4dfae;
@@ -160,11 +218,11 @@
         background: linear-gradient(#18404a,#102e34);
         font: 17px Georgia, serif;
       }
-      #loading-credits:hover, #session-action:hover, #loading-credits-dialog button:hover { background: #254d54; }
-      #loading-credits:focus-visible, #session-action:focus-visible, #loading-credits-dialog :focus-visible { outline: 2px solid #fff0aa; outline-offset: 3px; }
+      #loading-credits:hover, #session-action:hover, #session-download:hover, #loading-credits-dialog button:hover { background: #254d54; }
+      #loading-credits:focus-visible, #session-action:focus-visible, #session-download:focus-visible, #loading-credits-dialog :focus-visible { outline: 2px solid #fff0aa; outline-offset: 3px; }
       #loading-overlay.session-end #loading-panel { text-align: center; margin: auto 0; padding: clamp(12px, 3vh, 24px); }
       #loading-overlay.session-end .loading-status { display: block; font-size: 16px; margin: 0; }
-      #session-action { padding: 0 20px; margin-top: 16px; }
+      #session-action, #session-download { padding: 0 20px; margin: 16px 4px 0; }
       #loading-credits-dialog {
         padding: 0;
         width: min(540px, calc(100vw - 34px));
@@ -245,6 +303,14 @@
         touch-action: manipulation;
       }
       #touch-text-editor button:first-of-type { background: #20505e; }
+      #touch-text-editor label {
+        display: flex;
+        grid-column: 1 / -1;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+      }
+      #touch-text-editor label input { width: 22px; height: 22px; margin: 0 0 0 4px; }
       #touch-text-editor :focus-visible { outline: 2px solid #a1dcff; outline-offset: -3px; }
       /* Long-press progress ring; fills over the engine's 800 ms hold time. */
       #touch-hold {
@@ -306,6 +372,7 @@
             <span id="loading-amount"></span>
           </div>
           <button id="session-action" type="button" hidden>Reload game</button>
+          <button id="session-download" type="button" hidden>Download saves</button>
         </section>
         <button id="loading-credits" type="button" aria-haspopup="dialog" aria-controls="loading-credits-dialog">Credits</button>
       </div>
@@ -393,6 +460,7 @@
         button.addEventListener('click', () => dialog.showModal());
         dialog.addEventListener('close', () => {
           const overlay = document.getElementById('loading-overlay');
+          if (['error', 'crashed', 'stopped', 'stopping', 'save-error'].includes(overlay.dataset.stage)) return;
           const loading = overlay.getClientRects().length && !overlay.classList.contains('fade-out');
           (loading ? button : document.getElementById('canvas')).focus({preventScroll:true});
         });
@@ -444,7 +512,9 @@
             const pingMs = options.pingMs ?? 25000;
             const pongMs = options.pongMs ?? 4000;
             const ackMs = options.ackMs ?? 200;
-            const maxPending = options.maxPendingBytes ?? 16 * 1024 * 1024;
+            // The engine queues a whole message at once. campaignd accepts documents up to
+            // 100 MiB, so leave room for that plus TLS records. Nothing larger can succeed.
+            const maxPending = options.maxPendingBytes ?? 128 * 1024 * 1024;
             const self = this;
             this.binaryType = "arraybuffer";
             this.onopen = this.onmessage = this.onerror = this.onclose = null;
@@ -461,6 +531,12 @@
             const emit = (name, event) => { const handler = self["on" + name]; if (handler) handler.call(self, event); };
             const wakeEvents = [[doc, "visibilitychange"], [win, "pageshow"], [win, "online"], [win, "focus"]];
             for (const [target, name] of wakeEvents) target && target.addEventListener(name, wake);
+            // A page that is going away for good must not leave a ghost player behind.
+            const leave = event => { if (!event.persisted) self.close(); };
+            if (win) win.addEventListener("pagehide", leave);
+
+            // Bytes the relay has not confirmed yet, for upload progress and backpressure.
+            Object.defineProperty(this, "bufferedAmount", {get: () => plain ? plain.bufferedAmount : closed ? 0 : pendingBytes});
 
             function stopTimers() {
               for (const timer of [retryTimer, ackTimer, pongTimer, deadlineTimer]) clearTimeout(timer);
@@ -479,8 +555,10 @@
               self.readyState = 3;
               stopTimers();
               for (const [target, name] of wakeEvents) target && target.removeEventListener(name, wake);
+              if (win) win.removeEventListener("pagehide", leave);
               release(ws);
               ws = null;
+              pending.length = pendingBytes = 0;
               if (error) emit("error", {type: "error"});
               emit("close", {type: "close", code, reason: reason || "", wasClean: !error});
             }
@@ -557,6 +635,9 @@
               const bytes = new Uint8Array(data);
               const type = bytes[0];
               const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+              // Any frame proves the connection is alive; a PONG can queue behind a large transfer.
+              clearTimeout(pongTimer);
+              pongTimer = undefined;
               if (type === T.SESSION && bytes.length === 33 && !token) {
                 token = bytes.slice(1);
                 self.resumable = true;
@@ -581,8 +662,7 @@
                 if (count < base || count > sent) return finish(1002, "Invalid acknowledgement", true);
                 trim(count);
               } else if (type === T.PONG && attached) {
-                clearTimeout(pongTimer);
-                pongTimer = undefined;
+                // Handled above.
               } else if (type === T.END) {
                 ended = true;
               } else {
@@ -600,6 +680,7 @@
               socket.onclose = e => {
                 closed = true;
                 self.readyState = 3;
+                if (win) win.removeEventListener("pagehide", leave);
                 emit("close", {type: "close", code: e.code, reason: e.reason, wasClean: e.wasClean});
               };
               emit("open", {type: "open"});
@@ -656,12 +737,47 @@
             this.close = code => {
               if (plain) return plain.close(code);
               if (closed) return;
-              if (attached) {
+              if (ws && ws.readyState === 1 && ws.protocol === PROTOCOL && (attached || !token)) {
                 try { ws.send(frame(T.BYE)); ws.close(1000); } catch (e) {}
+                ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
                 ws = null;
+              } else if (token && !ended) {
+                farewell(3);
               }
               finish(code || 1000, "", false);
             };
+
+            // Closing while disconnected: the relay still holds the player's place for its grace
+            // period. Reattach just long enough to give it up.
+            function farewell(attempts) {
+              let socket, done = false;
+              const again = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                release(socket);
+                if (attempts > 1) setTimeout(() => farewell(attempts - 1), 2000);
+              };
+              const timer = setTimeout(again, 5000);
+              try { socket = new Socket(url, OFFER); } catch (e) { return again(); }
+              socket.binaryType = "arraybuffer";
+              socket.onopen = () => {
+                if (socket.protocol !== PROTOCOL) { attempts = 0; return again(); }
+                const hello = new Uint8Array(41);
+                hello[0] = T.RESUME;
+                hello.set(token, 1);
+                counter(hello, 33, received);
+                socket.send(hello);
+              };
+              socket.onmessage = e => {
+                if (new Uint8Array(e.data)[0] !== T.RESUMED) return;
+                done = true;
+                clearTimeout(timer);
+                try { socket.send(frame(T.BYE)); socket.close(1000); } catch (e) {}
+              };
+              socket.onerror = () => {};
+              socket.onclose = e => { if (e.code === REJECTED) attempts = 0; again(); };
+            }
             connect(false);
           }
         }
@@ -998,6 +1114,7 @@
           else updateWakeLock();
           window.addEventListener("beforeunload", confirmLeavingGame);
           if (!document.getElementById("loading-credits-dialog")?.open) canvas.focus();
+          keepStorage();
         }
 
         const formatReason = reason => String(reason?.message || reason);
@@ -1028,6 +1145,7 @@
         class InterruptedDownload extends Error {}
 
         async function retryTransfer(name, consume, {admission = false, keepProgress = false} = {}) {
+          let furthest = 0;
           for (let attempt = 0; ; attempt++) {
             if (attempt || !navigator.onLine) {
               reconnecting.add(name);
@@ -1041,6 +1159,10 @@
             transfer.signal.addEventListener("abort", abort, {once:true});
             let activity = Date.now();
             const active = () => { activity = Date.now(); };
+            // Time spent in the background says nothing about the connection.
+            const shown = () => { if (!document.hidden) active(); };
+            document.addEventListener("visibilitychange", shown);
+            window.addEventListener("pageshow", shown);
             const timer = setInterval(() => {
               if (!document.hidden && !suspended && Date.now() - activity >= 25000) {
                 controller.abort(new InterruptedDownload(`${name} stopped downloading`));
@@ -1058,11 +1180,16 @@
             } catch (error) {
               if (transfer.signal.aborted) throw error;
               if (!(error instanceof InterruptedDownload || error instanceof TypeError || controller.signal.aborted)) throw error;
+              // A resumable transfer that keeps getting further may drop any number of times.
+              if (keepProgress && (received.get(name) || 0) >= furthest + 262144) attempt = 0;
               if (attempt >= 3) throw new Error(`Connection interrupted while loading ${name}. Reload game to try again.`);
               log(`${name} interrupted: ${formatReason(error)}`);
-              if (!admission && !keepProgress) progress(name, 0);
+              if (keepProgress) furthest = Math.max(furthest, received.get(name) || 0);
+              else if (!admission) progress(name, 0);
             } finally {
               clearInterval(timer);
+              document.removeEventListener("visibilitychange", shown);
+              window.removeEventListener("pageshow", shown);
               transfer.signal.removeEventListener("abort", abort);
               controller.abort();
             }
@@ -1228,21 +1355,390 @@
           // Native game loop is driven by Emscripten main loop.
         };
 
-        // Each caller waits for a snapshot taken after its own writes. Never overlap
-        // IDBFS reconciliations of the same mount (saves, preferences and add-ons).
-        let lastWrite = Promise.resolve();
+        // ── Saved data ───────────────────────────────────────────────
+        // The engine works on an in-memory copy of /userdata. This writes changes to the IDBFS
+        // database (same schema, records and version as FS.syncfs), with these guarantees:
+        //  - each caller waits for a snapshot taken after its own writes;
+        //  - saved games commit in their own transaction, before anything else, so an add-on
+        //    that doesn't fit can't block them;
+        //  - a lost database connection is reopened, and every request settles.
+        const userDataRoot = "/userdata";
+        const stallLimit = 20000;
+        let userDataMount;
         let userDataReady = false;
-        function persistUserData() {
+        let unsavedGames = false;
+        let openConnection = null;
+        let activeSync = Promise.resolve();
+        let nextSync = null;
+        const heldAddons = new Map();
+
+        function dataGroup(path) {
+          const inside = path.slice(userDataRoot.length + 1);
+          if (/^(sync\/)?(saves|persist)(\/|$)/.test(inside) || inside === "save_index") return "saves";
+          const addon = /^data\/add-ons\/([^/]+)(\/|$)/.exec(inside);
+          if (addon) return `addon:${addon[1]}`;
+          return /^cache(\/|$)/.test(inside) ? "cache" : "other";
+        }
+
+        // Resolves once the data is committed. With a path, only that path's group has to be.
+        function persistUserData(path) {
           if (!userDataReady || ending) return Promise.reject(new Error("Saved data is not writable in this tab."));
-          return queueUserDataWrite();
+          return commitUserData(path);
         }
-        function queueUserDataWrite() {
-          const write = lastWrite.then(() => new Promise((resolve, reject) => {
-            FS.syncfs(false, err => err ? reject(err) : resolve());
+
+        async function commitUserData(path) {
+          let group;
+          if (path) {
+            path = path.replace(/\/+/g, "/");
+            if (!path.startsWith(`${userDataRoot}/`)) throw new Error(`${path} is outside the saved data`);
+            group = dataGroup(path);
+          }
+          const request = nextSync ??= queueSync();
+          if (!group) {
+            const failures = await request.finished;
+            if (failures.size) throw failures.get("saves") || failures.values().next().value;
+            return;
+          }
+          request.wanted.add(group);
+          await new Promise((resolve, reject) => {
+            const settle = error => error ? reject(error) : resolve();
+            if (request.settled.has(group)) return settle(request.settled.get(group));
+            request.waiting.push([group, settle]);
+          });
+          if (group === "saves") keepStorage(true);
+        }
+
+        function queueSync() {
+          const request = {wanted: new Set(), waiting: [], settled: new Map()};
+          request.settle = (group, error) => {
+            if (request.settled.has(group)) return;
+            request.settled.set(group, error);
+            for (const [name, settle] of request.waiting) if (name === group) settle(error);
+            if (group === "saves") reportSaves(error);
+          };
+          request.finished = activeSync.then(() => {
+            nextSync = null;
+            return runSync(request);
+          }).catch(error => new Map([["other", error]])).then(failures => {
+            // Groups nobody touched have nothing to commit.
+            for (const [name, settle] of request.waiting) if (!request.settled.has(name)) settle(failures.get(name));
+            return failures;
+          });
+          activeSync = request.finished;
+          return request;
+        }
+
+        function dropConnection() {
+          const db = openConnection;
+          openConnection = null;
+          for (const [name, held] of Object.entries(IDBFS.dbs)) {
+            delete IDBFS.dbs[name];
+            try { held.close(); } catch (_) {}
+          }
+          try { db?.close(); } catch (_) {}
+        }
+
+        // Rejects when the database makes no progress. A connection can die without any event.
+        function watchStall() {
+          let timer, reject;
+          const stalled = new Promise((_, fail) => { reject = fail; });
+          stalled.catch(() => {});
+          const progress = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => reject(new Error("Browser storage is not responding.")), stallLimit);
+          };
+          progress();
+          return {progress, stalled, stop: () => clearTimeout(timer)};
+        }
+
+        async function runSync(request) {
+          let failures = new Map();
+          for (const last of [false, true]) {
+            failures = new Map();
+            const watch = watchStall();
+            try {
+              await syncGroups(request, watch, failures, last);
+            } catch (error) {
+              // Without a connection nothing that changed can be stored.
+              for (const name of ["saves", ...request.wanted]) {
+                if (!request.settled.has(name) && !failures.has(name)) failures.set(name, error);
+              }
+              if (!request.settled.has("other")) failures.set("other", failures.get("other") || error);
+            } finally {
+              watch.stop();
+            }
+            if (!failures.size) break;
+            if (last) {
+              for (const [name, error] of failures) request.settle(name, error);
+              break;
+            }
+            const full = [...failures.values()].every(error => error?.name === "QuotaExceededError");
+            if (!full) dropConnection();
+            else if (failures.has("saves") || failures.has("other")) await discardAssetCache();
+          }
+          for (const [name, error] of failures) console.error(`[IDBFS] could not store ${name}:`, error);
+          failures.delete("cache"); // The engine rebuilds its cache.
+          return failures;
+        }
+
+        async function syncGroups(request, watch, failures, last) {
+          const guard = promise => Promise.race([promise, watch.stalled]);
+          const db = await guard(new Promise((resolve, reject) => {
+            IDBFS.getDB(userDataRoot, (error, result) => error ? reject(error) : resolve(result));
           }));
-          lastWrite = write.catch(() => {});
-          return write;
+          if (openConnection !== db) {
+            openConnection = db;
+            db.addEventListener("close", () => { if (openConnection === db) dropConnection(); });
+          }
+          watch.progress();
+          const stored = await guard(new Promise((resolve, reject) => {
+            const times = new Map();
+            const list = db.transaction([IDBFS.DB_STORE_NAME], "readonly");
+            list.onabort = () => reject(list.error || new Error("Reading browser storage was interrupted."));
+            list.objectStore(IDBFS.DB_STORE_NAME).index("timestamp").openKeyCursor().onsuccess = event => {
+              watch.progress();
+              const cursor = event.target.result;
+              if (!cursor) return resolve(times);
+              times.set(cursor.primaryKey, cursor.key.getTime());
+              cursor.continue();
+            };
+          }));
+          // From here to the last put() of a group nothing else runs, so files can't change midway.
+          const groups = new Map([["saves", {write: [], remove: []}]]);
+          const inGroup = path => {
+            const name = dataGroup(path);
+            if (!groups.has(name)) groups.set(name, {write: [], remove: []});
+            return groups.get(name);
+          };
+          const local = await guard(new Promise((resolve, reject) => {
+            IDBFS.getLocalSet(userDataMount, (error, set) => error ? reject(error) : resolve(set.entries));
+          }));
+          for (const [path, entry] of Object.entries(local)) {
+            if (stored.get(path) !== entry.timestamp.getTime()) inGroup(path).write.push(path);
+          }
+          for (const path of stored.keys()) if (!local[path]) inGroup(path).remove.push(path);
+
+          // Saves first and the cache last. Pure removals follow the writes, so that renaming an
+          // add-on can't drop the old copy before the new one is stored.
+          const rank = ([name, change]) => name === "saves" ? 0 : name === "cache" ? 4 :
+            !change.write.length ? 3 : name === "other" ? 1 : 2;
+          for (const [name, change] of [...groups].sort((a, b) => rank(a) - rank(b))) {
+            if (request.settled.has(name)) continue;
+            const addon = name.startsWith("addon:") && name.slice(6);
+            if (addon && heldAddons.has(addon) && !request.wanted.has(name)) continue;
+            try {
+              if (change.write.length || change.remove.length) {
+                await commitGroup(db, change, watch, name === "saves");
+              }
+              request.settle(name);
+            } catch (error) {
+              failures.set(name, error);
+              if (last) request.settle(name, error);
+            }
+          }
         }
+
+        async function commitGroup(db, {write, remove}, watch, durable) {
+          watch.progress();
+          const transaction = db.transaction([IDBFS.DB_STORE_NAME], "readwrite", durable ? {durability: "strict"} : {});
+          let failure;
+          const committed = new Promise((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(failure || transaction.error || new Error("Browser storage interrupted the save."));
+            transaction.onerror = event => { failure ||= event.target.error; };
+          });
+          committed.catch(() => {});
+          try {
+            const store = transaction.objectStore(IDBFS.DB_STORE_NAME);
+            const step = request => { request.onsuccess = watch.progress; };
+            for (const path of write.sort()) {
+              // A file deleted while an earlier group was committing is removed by the next sync.
+              if (!FS.analyzePath(path).exists) continue;
+              IDBFS.loadLocalEntry(path, (error, entry) => {
+                if (error) throw error;
+                step(store.put(entry, path));
+              });
+            }
+            for (const path of remove.sort().reverse()) {
+              if (!FS.analyzePath(path).exists) step(store.delete(path));
+            }
+          } catch (error) {
+            failure ||= error;
+            try { transaction.abort(); } catch (_) {}
+            throw error;
+          }
+          try {
+            await Promise.race([committed, watch.stalled]);
+          } catch (error) {
+            try { transaction.abort(); } catch (_) {}
+            throw error;
+          }
+        }
+
+        // The downloaded game files share the site's quota with the saves, and can be fetched again.
+        function discardAssetCache() {
+          console.warn("[IDBFS] storage is full; discarding the downloaded game files");
+          return new Promise(resolve => {
+            const timer = setTimeout(resolve, 5000);
+            const done = () => { clearTimeout(timer); resolve(); };
+            try {
+              const request = indexedDB.deleteDatabase("EM_PRELOAD_CACHE");
+              request.onsuccess = request.onerror = done;
+            } catch (_) { done(); }
+          });
+        }
+
+        // While an add-on installs, no sync may store it half unpacked, and a failure must be able
+        // to bring the previous version back. The engine truncates files before writing, which
+        // gives them new buffers, so keeping the old ones costs no copy.
+        function addonTree(id) {
+          const tree = [];
+          (function walk(path) {
+            if (!FS.analyzePath(path).exists) return;
+            const {mode, mtime} = FS.stat(path);
+            if (!FS.isDir(mode)) {
+              tree.push({path, mode, mtime, contents: MEMFS.getFileDataAsTypedArray(FS.lookupPath(path).node)});
+              return;
+            }
+            tree.push({path, mode, mtime});
+            for (const name of FS.readdir(path)) if (name !== "." && name !== "..") walk(`${path}/${name}`);
+          })(`${userDataRoot}/data/add-ons/${id}`);
+          return tree;
+        }
+        function beginAddonInstall(id) {
+          if (!heldAddons.has(id)) heldAddons.set(id, addonTree(id));
+        }
+        function endAddonInstall(id, keep) {
+          const previous = heldAddons.get(id);
+          heldAddons.delete(id);
+          if (keep || !previous) return;
+          for (const {path, mode} of addonTree(id).reverse()) FS.isDir(mode) ? FS.rmdir(path) : FS.unlink(path);
+          for (const {path, mode, contents} of previous) {
+            if (FS.isDir(mode)) FS.mkdirTree(path, mode);
+            else FS.writeFile(path, contents, {canOwn: true});
+          }
+          // Children change their directory's time, so restore times last.
+          for (const {path, mode, mtime} of previous.reverse()) {
+            FS.chmod(path, mode);
+            FS.utime(path, mtime, mtime);
+          }
+          persistUserData().catch(() => {});
+        }
+
+        // Ask the browser not to evict the saves with other site data. Firefox shows a prompt, so
+        // there it waits until the player has just saved a game, and asks only once.
+        let storageAsked = false;
+        async function keepStorage(saved = false) {
+          if (storageAsked || !navigator.storage?.persist) return;
+          const prompts = /Firefox\//.test(navigator.userAgent);
+          if (prompts && !saved) return;
+          storageAsked = true;
+          try {
+            if (await navigator.storage.persisted()) return;
+            if (prompts) {
+              if (localStorage.getItem("wesnoth-storage-asked")) return;
+              localStorage.setItem("wesnoth-storage-asked", "1");
+            }
+            log(`persistent storage: ${await navigator.storage.persist()}`);
+          } catch (_) {}
+        }
+
+        // ── In-game notices ──────────────────────────────────────────
+        function createNotice(id) {
+          const element = document.createElement("div");
+          element.id = id;
+          element.className = "game-notice";
+          element.setAttribute("role", "status");
+          element.hidden = true;
+          const text = document.createElement("p");
+          const buttons = document.createElement("div");
+          element.append(text, buttons);
+          for (const event of ["keydown", "keyup", "keypress"]) element.addEventListener(event, e => e.stopPropagation());
+          document.body.append(element);
+          return {
+            show(message, actions = []) {
+              text.textContent = message;
+              buttons.hidden = !actions.length;
+              buttons.replaceChildren(...actions.map(([label, run]) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = label;
+                button.addEventListener("click", run);
+                return button;
+              }));
+              element.hidden = false;
+            },
+            hide() {
+              if (element.contains(document.activeElement)) focusGame();
+              element.hidden = true;
+            },
+          };
+        }
+
+        // Autosaves don't wait for storage, so a failure is reported here: once, until a save works again.
+        const saveNotice = createNotice("save-notice");
+        let saveNoticeShown = false;
+        function reportSaves(error) {
+          unsavedGames = Boolean(error);
+          if (!error) {
+            saveNoticeShown = false;
+            saveNotice.hide();
+            return;
+          }
+          if (saveNoticeShown || !playable || ending || failed) return;
+          saveNoticeShown = true;
+          saveNotice.show("Your browser is not storing saved games. New saves exist only in this tab and are lost when it closes.", [
+            ["Try again", () => {
+              saveNotice.show("Saving…");
+              saveNoticeShown = false;
+              persistUserData(browserSaveDirectory).catch(() => {});
+            }],
+            ["Download saves", () => wesnothExportSaves()],
+            ["Dismiss", () => saveNotice.hide()],
+          ]);
+        }
+
+        // Called by the engine when WebGL drops its context, and again once everything is redrawn.
+        const graphicsNotice = createNotice("graphics-notice");
+        let graphicsTimer = 0;
+        function graphicsLost(lost) {
+          if (!lost) {
+            clearInterval(graphicsTimer);
+            graphicsTimer = 0;
+            graphicsNotice.hide();
+            return;
+          }
+          if (graphicsTimer || failed || ending) return;
+          graphicsNotice.show("Restoring graphics…");
+          // Browsers restore graphics only while the page is visible.
+          let seconds = 0;
+          graphicsTimer = setInterval(() => {
+            if (document.hidden || ++seconds !== 8) return;
+            graphicsNotice.show("The graphics could not be restored. Reloading fixes this, but anything since your last save is lost.", [
+              ["Reload game", async () => {
+                graphicsNotice.show("Saving game data…");
+                await Promise.race([persistUserData().catch(() => {}), new Promise(resolve => setTimeout(resolve, 5000))]);
+                if (unsavedGames) {
+                  graphicsNotice.show("Your saved games could not be stored. Download them before reloading.", [
+                    ["Download saves", () => wesnothExportSaves()],
+                    ["Reload anyway", reloadNow],
+                  ]);
+                } else reloadNow();
+              }],
+              ["Keep waiting", () => { seconds = 0; graphicsNotice.show("Restoring graphics…"); }],
+            ]);
+          }, 1000);
+        }
+        function reloadNow() {
+          // The player has just been warned; the browser needn't ask again.
+          window.removeEventListener("beforeunload", confirmLeavingGame);
+          location.reload();
+        }
+
+        // A phone may end a hidden page at any time without telling it.
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && userDataReady && !ending) persistUserData().catch(() => {});
+        });
 
         const action = document.getElementById("session-action");
         let presence;
@@ -1264,17 +1760,35 @@
         async function finishSession() {
           displayEnd("stopping", "Ending session…", "Saving your game data.", "");
           try {
-            await queueUserDataWrite();
+            await commitUserData();
           } catch (error) {
             console.error("[IDBFS] final sync failed:", error);
-            displayEnd("save-error", "Game data couldn’t be saved", "Keep this tab open and try saving again.", "Retry save");
+            displayEnd("save-error", "Game data couldn’t be saved", unsavedGames ?
+              "Your latest saved games are only in this tab. Keep it open and try again." :
+              "Your saved games are stored, but settings, maps or add-ons are not. Keep this tab open and try again.", "Retry save");
+            downloadUnsaved.hidden = !unsavedGames;
             return;
           }
+          downloadUnsaved.hidden = true;
           userDataReady = false;
-          Module.IDBFS.quit();
+          dropConnection();
           window.removeEventListener("beforeunload", confirmLeavingGame);
           releaseProfile();
           displayEnd("stopped", "Session ended", "Reload this page to play again.", "Reload game");
+        }
+
+        // Release everything the engine held outside its own memory. Used for a clean exit and a crash.
+        function releaseSession() {
+          for (const connection of Object.values(window.Module?._wsConns || {})) {
+            try { connection.ws?.close(); } catch (error) { console.warn(error); }
+          }
+          for (const event of audioGestures) document.removeEventListener(event, resumeAudioContext, true);
+          for (const ctx of audioContexts()) {
+            if (ctx.state !== "closed") ctx.close().catch(console.warn);
+          }
+          graphicsLost(false);
+          saveNotice.hide();
+          document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
         }
 
         async function runGame() {
@@ -1288,13 +1802,8 @@
           displayControls.hidden = true;
           clearTimeout(reconnectTimer);
           presence?.close();
-          for (const connection of Object.values(Module._wsConns || {})) connection.ws?.close();
-          document.removeEventListener("click", resumeAudioContext);
-          document.removeEventListener("keydown", resumeAudioContext);
-          for (const ctx of [Module._webAudio?.ctx, Module.SDL2?.audioContext]) {
-            if (ctx && ctx.state !== "closed") ctx.close().catch(console.warn);
-          }
-          document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+          overlay.dataset.stage = "stopping";
+          releaseSession();
           document.getElementById("game-frame").hidden = true;
           document.getElementById("loading-credits").hidden = true;
           track.hidden = amount.hidden = true;
@@ -1306,13 +1815,19 @@
           if (overlay.dataset.stage === "save-error") finishSession();
           else if (["stopped", "error", "crashed"].includes(overlay.dataset.stage)) location.reload();
         });
+        const downloadUnsaved = document.getElementById("session-download");
+        downloadUnsaved.addEventListener("click", () => wesnothExportSaves());
         for (const event of ["keydown", "keyup", "keypress"]) {
           action.addEventListener(event, e => e.stopPropagation());
+          downloadUnsaved.addEventListener(event, e => e.stopPropagation());
         }
 
         window.Module = {
           noInitialRun: true,
           persistUserData,
+          wesnothBeginAddonInstall: beginAddonInstall,
+          wesnothEndAddonInstall: endAddonInstall,
+          wesnothGraphicsLost: graphicsLost,
           wesnothPlayable: dismissOverlay,
           wesnothSetPlayDisplay: setPlayDisplay,
           wesnothLoadError: error => showError(formatReason(error)),
@@ -1337,7 +1852,9 @@
             try {
               if (!/^[A-Za-z0-9_@]+$/.test(locale)) throw Error('Invalid locale');
               if (Module.loadedLanguages?.has(locale)) return 1;
-              const response = await fetch(new URL(`languages/${locale}.pack`, document.baseURI));
+              const response = await fetch(new URL(`languages/${locale}.pack`, document.baseURI),
+                // The engine is suspended meanwhile. On failure it reports the problem or starts in English.
+                {signal: AbortSignal.timeout(30000)});
               if (!response.ok) throw Error(`HTTP ${response.status}`);
               const catalogs = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
               for (const [path, encoded] of Object.entries(catalogs)) {
@@ -1377,10 +1894,20 @@
               try {
                 FS.mkdir("/userdata");
               } catch (e) {}
-              FS.mount(IDBFS, {}, "/userdata");
+              userDataMount = FS.mount(IDBFS, {}, userDataRoot).mount;
 
               Module.addRunDependency("idbfs-populate");
+              // An older tab can hold the database for as long as it likes, and says so on screen.
+              // Otherwise a load that never answers must not leave the player waiting forever.
+              let loadingTicks = 0;
+              const loading = setInterval(() => {
+                if (legacyTab || document.hidden || ++loadingTicks < 120) return;
+                clearInterval(loading);
+                showError("Your saved data is not responding. Close other Wesnoth tabs and reload.");
+              }, 1000);
               FS.syncfs(true, async function (err) {
+                clearInterval(loading);
+                if (failed) return;
                 if (err) {
                   console.error("[IDBFS] populate error:", err);
                   showError("Your saved data could not be loaded. Check site storage access and reload.");
@@ -1388,7 +1915,7 @@
                 }
                 userDataReady = true;
                 try {
-                  if (recoverLegacyImports()) await persistUserData();
+                  if (recoverLegacyImports()) await persistUserData(browserSaveDirectory);
                 } catch (error) {
                   console.error("Could not recover imported saves", error);
                   showError("Your imported saves could not be recovered. Check site storage and reload to retry.");
@@ -1431,33 +1958,22 @@
           wesnothPresentCanvas: presentCanvas,
         };
 
-        // Resume AudioContext on user gestures (browser autoplay policy).
-        // Not {once: true} — the context can re-suspend if the tab loses focus.
+        // Resume audio on user gestures (browser autoplay policy). Not once only: the browser can
+        // suspend it again, and WebKit reports "interrupted" after a call or another app's audio.
+        // Listen in the capture phase, since dialogs keep their events to themselves.
+        const audioGestures = ["click", "keydown", "touchend", "pointerup"];
+        function audioContexts() {
+          return [...new Set([window.Module?.SDL2?.audioContext, window.Module?._webAudio?.ctx,
+            window.Module?._webAudioSfx?.ctx])].filter(Boolean);
+        }
         function resumeAudioContext() {
-          if (
-            typeof Module !== "undefined" &&
-            Module.SDL2 &&
-            Module.SDL2.audioContext
-          ) {
-            var ctx = Module.SDL2.audioContext;
-            if (ctx.state === "suspended") {
-              ctx.resume();
-            }
-          }
-          // Resume Web Audio music context (separate from SDL2's ScriptProcessorNode context).
-          if (
-            typeof Module !== "undefined" &&
-            Module._webAudio &&
-            Module._webAudio.ctx
-          ) {
-            var ctx = Module._webAudio.ctx;
-            if (ctx.state === "suspended") {
-              ctx.resume();
-            }
+          for (const ctx of audioContexts()) {
+            // The engine marks music it paused itself ("stop music in background").
+            if (window.Module?._webAudio?.enginePaused && ctx === Module._webAudio.ctx) continue;
+            if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
           }
         }
-        document.addEventListener("click", resumeAudioContext);
-        document.addEventListener("keydown", resumeAudioContext);
+        for (const event of audioGestures) document.addEventListener(event, resumeAudioContext, true);
 
         // Let the browser confirm reload, back, or close. Keeping this handler
         // through the final save also protects a pending "Retry save".
@@ -1492,6 +2008,8 @@
           displayEnd(crashed ? "crashed" : "error",
             crashed ? "Wesnoth stopped unexpectedly" : "Unable to start Wesnoth",
             message, "Reload game");
+          releaseSession();
+          action.focus({preventScroll:true});
         }
         if (typeof WebAssembly.Suspending !== "function" || typeof WebAssembly.promising !== "function") {
           showError("This browser needs WebAssembly JS Promise Integration (JSPI) to play.");
@@ -1591,9 +2109,10 @@
         startGame().catch(error => showError(formatReason(error)));
       })();
 
-      // ── Store-only ZIP builder/reader ──────────────────────────────────
-      // No external dependencies.  Store-only (compression method 0) since
-      // Wesnoth saves are already gzip-compressed.
+      // ── ZIP builder/reader ─────────────────────────────────────────────
+      // No external dependencies. Exports are store-only (method 0), since Wesnoth
+      // saves are already compressed. Imports also accept archives that a desktop
+      // unzipped and zipped again, which are deflated and hold extra entries.
 
       function buildStoreZip(files) {
         // files: { "relative/path": Uint8Array, ... }
@@ -1686,35 +2205,87 @@
         return result;
       }
 
-      function readStoreZip(data) {
+      const importLimits = {archive: 512 * 1024 * 1024, file: 128 * 1024 * 1024, total: 512 * 1024 * 1024, entries: 20000};
+
+      async function inflateEntry(data, size) {
+        const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        const result = new Uint8Array(size);
+        let length = 0;
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          if (value.length > size - length) {
+            reader.cancel().catch(() => {});
+            throw Error("Damaged save in archive");
+          }
+          result.set(value, length);
+          length += value.length;
+        }
+        if (length !== size) throw Error("Damaged save in archive");
+        return result;
+      }
+
+      // Returns the saves in an archive. Only a base name ever leaves this function.
+      async function readSaveZip(data) {
+        const invalid = () => Error("Invalid Wesnoth save archive");
         const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        let tail = data.length - 22;
+        const lowest = Math.max(0, tail - 65535);
+        while (tail >= lowest && !(view.getUint32(tail, true) === 0x06054b50 &&
+            tail + 22 + view.getUint16(tail + 20, true) === data.length)) tail--;
+        if (tail < lowest || tail < 0) throw invalid();
+        const count = view.getUint16(tail + 10, true);
+        const start = view.getUint32(tail + 16, true);
+        const end = start + view.getUint32(tail + 12, true);
+        if (count > importLimits.entries || end > tail) throw invalid();
+
         const files = [];
         const names = new Set();
-        let pos = 0;
-        while (pos + 4 <= data.length && view.getUint32(pos, true) === 0x04034b50) {
-          if (pos + 30 > data.length) throw Error("Incomplete save archive");
-          const size = view.getUint32(pos + 18, true);
-          const nameEnd = pos + 30 + view.getUint16(pos + 26, true);
-          const start = nameEnd + view.getUint16(pos + 28, true);
-          const end = start + size;
-          if (view.getUint16(pos + 8, true) !== 0 || size !== view.getUint32(pos + 22, true) || end > data.length) {
-            throw Error("Expected a complete, uncompressed Wesnoth save archive");
-          }
-          const name = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(pos + 30, nameEnd));
-          const segments = name.split("/");
-          if (segments.length !== 2 || segments[0] !== "saves" || !segments[1] ||
-              [".", ".."].includes(segments[1]) || /[\\\u0000-\u001f]/u.test(name) || names.has(name)) {
+        let total = 0;
+        let pos = start;
+        for (let i = 0; i < count; i++) {
+          if (pos + 46 > end || view.getUint32(pos, true) !== 0x02014b50) throw invalid();
+          const flags = view.getUint16(pos + 8, true);
+          const method = view.getUint16(pos + 10, true);
+          const crc = view.getUint32(pos + 16, true);
+          const packed = view.getUint32(pos + 20, true);
+          const size = view.getUint32(pos + 24, true);
+          const nameEnd = pos + 46 + view.getUint16(pos + 28, true);
+          const next = nameEnd + view.getUint16(pos + 30, true) + view.getUint16(pos + 32, true);
+          const local = view.getUint32(pos + 42, true);
+          if (next > end) throw invalid();
+          const path = new TextDecoder("utf-8", {fatal: true}).decode(data.subarray(pos + 46, nameEnd));
+          pos = next;
+
+          const segments = path.split("/");
+          if (/[\\\u0000-\u001f]/u.test(path) || segments.includes("..") || segments.includes(".") || segments[0] === "") {
             throw Error("Invalid save filename in archive");
           }
-          const contents = data.subarray(start, end);
-          if (crc32(contents) !== view.getUint32(pos + 14, true)) throw Error("Damaged save in archive");
+          const name = segments.pop();
+          // Folders, and what macOS adds beside the files.
+          if (!name || segments[0] === "__MACOSX" || name === ".DS_Store" || name.startsWith("._")) continue;
+          // saves/<name>, the same inside one wrapping folder, or loose save files.
+          const inSaves = segments.at(-1) === "saves" && segments.length <= 2;
+          if (!inSaves && !(segments.length === 0 && /\.(gz|bz2)$/i.test(name))) throw Error("Invalid save filename in archive");
+          if (names.has(name)) throw Error("Invalid save filename in archive");
+          if (flags & 1) throw Error("Encrypted archives cannot be imported");
+          if (method !== 0 && method !== 8) throw Error("This archive uses an unsupported compression method");
+          total += size;
+          if (size > importLimits.file || total > importLimits.total) throw Error("This archive is too large to import");
+          if (local + 30 > start || view.getUint32(local, true) !== 0x04034b50) throw invalid();
+          const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+          if (from + packed > start || (method === 0 && packed !== size)) throw Error("Incomplete save archive");
+          const raw = data.subarray(from, from + packed);
+          let contents = raw;
+          if (method === 8) {
+            try { contents = await inflateEntry(raw, size); }
+            catch (_) { throw Error("Damaged save in archive"); }
+          }
+          if (crc32(contents) !== crc) throw Error("Damaged save in archive");
           names.add(name);
-          files.push({ name, data: contents });
-          pos = end;
+          files.push({name, data: contents});
         }
-        if (!files.length || pos + 4 > data.length || view.getUint32(pos, true) !== 0x02014b50) {
-          throw Error("Invalid Wesnoth save archive");
-        }
+        if (!files.length) throw Error("This archive contains no saved games");
         return files;
       }
 
@@ -1763,8 +2334,9 @@
 
       function wesnothExportSaves() {
         var files = {};
+        var unreadable = 0;
         function readRecursive(dir, prefix) {
-          try {
+          if (!FS.analyzePath(dir).exists) return;
             FS.readdir(dir)
               .filter(function (e) {
                 return e !== "." && e !== "..";
@@ -1775,13 +2347,14 @@
                 if (FS.isDir(stat.mode)) {
                   readRecursive(path, prefix + name + "/");
                 } else {
-                  files[prefix + name] = FS.readFile(path);
+                  try { files[prefix + name] = FS.readFile(path); }
+                  catch (e) { unreadable++; console.error("Could not export", path, e); }
                 }
               });
-          } catch (e) {}
         }
         readRecursive(browserSaveDirectory, "saves/");
 
+        if (unreadable) alert(unreadable + " save(s) could not be read and are missing from this download.");
         if (Object.keys(files).length === 0) {
           alert("No save data found.");
           return;
@@ -1799,6 +2372,21 @@
         setTimeout(function () {
           URL.revokeObjectURL(a.href);
         }, 5000);
+      }
+
+      function gameRunning() {
+        return document.getElementById("loading-overlay").dataset.stage === "ready";
+      }
+      // The in-game message box opens the page's text field only after touch input. A tablet
+      // with a hardware keyboard keeps typing straight into the game.
+      for (const type of ["pointerdown", "keydown"]) {
+        window.addEventListener(type, ev => {
+          if (!ev.isTrusted || ev.target?.closest?.("dialog")) return;
+          window.wesnothTouchInput = type === "pointerdown" && ev.pointerType !== "mouse";
+        }, {capture:true, passive:true});
+      }
+      function focusGame() {
+        if (gameRunning()) document.getElementById("canvas").focus({preventScroll:true});
       }
 
       async function wesnothCopyText(text) {
@@ -1849,7 +2437,7 @@
         close.onclick = () => dialog.close();
         dialog.onclose = () => {
           dialog.remove();
-          document.getElementById("canvas").focus();
+          focusGame();
         };
         // Native shortcuts and touch selection in this dialog belong to the browser.
         for (const event of ["keydown", "keyup", "keypress", "pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click"]) {
@@ -1862,10 +2450,12 @@
       }
 
       // Request the keyboard directly in a trusted tap, after the engine's real widget hit test.
-      function wesnothOpenTouchEditor(initial, kind) {
+      // submit names a button that also presses Enter, for example to send a chat message.
+      // A title means that this is the in-game message or command line.
+      function wesnothOpenTouchEditor(initial, kind, submit = "", title = "", option = "", checked = false, maxLength = 0) {
         const dialog = document.createElement("dialog");
         dialog.id = "touch-text-editor";
-        const label = kind === "password" ? "Edit password" : "Edit text";
+        const label = title.replace(/:\s*$/, "") || (submit ? "Message" : kind === "password" ? "Edit password" : "Edit text");
         dialog.setAttribute("aria-label", label);
         const input = document.createElement(kind === "textarea" ? "textarea" : "input");
         if (kind === "textarea") input.rows = 3;
@@ -1875,10 +2465,20 @@
         input.autofocus = true;
         input.value = initial;
         input.autocomplete = "off";
-        input.enterKeyHint = kind === "textarea" ? "enter" : "done";
+        input.enterKeyHint = kind === "textarea" ? "enter" : submit ? submit.toLowerCase() : "done";
+        if (submit) input.placeholder = label;
+        if (maxLength) input.maxLength = maxLength;
+        let choice = null;
+        if (option) {
+          choice = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = Boolean(checked);
+          choice.append(box, option);
+        }
         const done = document.createElement("button");
         done.type = "button";
-        done.textContent = "Done";
+        done.textContent = submit || "Done";
         const cancel = document.createElement("button");
         cancel.type = "button";
         cancel.textContent = "Cancel";
@@ -1896,13 +2496,20 @@
           if (closed) return;
           closed = true;
           placement.abort();
-          const value = commit && input.value !== initial ? stringToNewUTF8(input.value) : 0;
-          try { Module._wesnoth_touch_edit_end(value); }
+          const value = commit && gameRunning() && input.value !== initial ? stringToNewUTF8(input.value) : 0;
+          // Never call into an engine that has stopped.
+          try {
+            if (gameRunning()) {
+              const enter = commit && submit ? 1 : 0;
+              if (title) Module._wesnoth_touch_command_end(value, enter, choice?.firstChild.checked ? 1 : 0);
+              else Module._wesnoth_touch_edit_end(value, enter);
+            }
+          }
           finally {
             dialog.close();
             dialog.remove();
             window.wesnothCancelTouchEditor = null;
-            document.getElementById("canvas").focus({preventScroll:true});
+            focusGame();
           }
         }
         window.wesnothCancelTouchEditor = () => finish(false);
@@ -1922,6 +2529,7 @@
           dialog.addEventListener(event, ev => ev.stopPropagation());
         }
         dialog.append(input, done, cancel);
+        if (choice) dialog.append(choice);
         (document.fullscreenElement || document.body).append(dialog);
         positionEditor();
         const options = {signal: placement.signal};
@@ -2067,33 +2675,105 @@
         }, capture);
       }
 
+      // Asks what to do with imported saves whose names are taken. Resolves to "keep", "replace" or "".
+      function askImportConflict(names, total) {
+        return new Promise(resolve => {
+          document.getElementById("import-dialog")?.close();
+          const dialog = document.createElement("dialog");
+          dialog.id = "import-dialog";
+          dialog.setAttribute("aria-labelledby", "import-title");
+          const title = document.createElement("h2");
+          title.id = "import-title";
+          title.textContent = "Some saves already exist";
+          const text = document.createElement("p");
+          text.textContent = `${names.length} of ${total} imported saves have the same name as a different save you already have:`;
+          const list = document.createElement("ul");
+          for (const name of names.slice(0, 50)) {
+            const item = document.createElement("li");
+            item.textContent = name;
+            list.append(item);
+          }
+          if (names.length > 50) list.append(Object.assign(document.createElement("li"), {textContent: `and ${names.length - 50} more`}));
+          const note = document.createElement("p");
+          note.textContent = "Keep both adds the imported saves under a new name. Replace permanently overwrites your current ones.";
+          const form = document.createElement("form");
+          form.method = "dialog";
+          for (const [label, value] of [["Keep both", "keep"], ["Replace", "replace"], ["Cancel", ""]]) {
+            const button = document.createElement("button");
+            button.textContent = label;
+            button.value = value;
+            if (value === "keep") button.autofocus = true;
+            form.append(button);
+          }
+          dialog.append(title, text, list, note, form);
+          for (const event of ["keydown", "keyup", "keypress", "pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click"]) {
+            dialog.addEventListener(event, ev => ev.stopPropagation());
+          }
+          dialog.addEventListener("cancel", () => { dialog.returnValue = ""; });
+          dialog.addEventListener("close", () => {
+            dialog.remove();
+            focusGame();
+            resolve(dialog.returnValue);
+          });
+          (document.fullscreenElement || document.body).append(dialog);
+          dialog.showModal();
+        });
+      }
+
+      async function importSaves(file) {
+        if (file.size > importLimits.archive) throw Error("This archive is too large to import");
+        const entries = await readSaveZip(new Uint8Array(await file.arrayBuffer()));
+        const folder = browserSaveDirectory;
+        const target = name => `${folder}/${name}`;
+        const exists = name => FS.analyzePath(target(name)).exists;
+        const same = entry => {
+          if (!exists(entry.name) || FS.isDir(FS.stat(target(entry.name)).mode)) return false;
+          const current = FS.readFile(target(entry.name));
+          return current.length === entry.data.length && current.every((byte, i) => byte === entry.data[i]);
+        };
+        const conflicts = entries.filter(entry => exists(entry.name) && !same(entry)).map(entry => entry.name);
+        const choice = conflicts.length ? await askImportConflict(conflicts, entries.length) : "keep";
+        if (!choice) return;
+
+        // Only the saves the player was asked about may be replaced; the game can have added others.
+        const replace = new Set(choice === "replace" ? conflicts : []);
+        const imported = new Set(entries.map(entry => entry.name));
+        const undo = [];
+        let renamed = 0;
+        try {
+          FS.mkdirTree(folder);
+          for (const entry of entries) {
+            if (same(entry)) continue;
+            let name = entry.name;
+            if (exists(name) && !replace.has(name)) {
+              const [, stem, extension] = /^(.*?)((?:\.(?:gz|bz2))?)$/i.exec(name);
+              for (let n = 1; exists(name) || imported.has(name); n++) name = `${stem} (imported${n > 1 ? ` ${n}` : ""})${extension}`;
+              renamed++;
+            }
+            const path = target(name);
+            undo.push({path, previous: exists(name) ? {data: FS.readFile(path), time: FS.stat(path).mtime} : null});
+            FS.writeFile(path, entry.data);
+          }
+          await Module.persistUserData(folder);
+        } catch (error) {
+          console.error("Could not store imported saves", error);
+          for (const {path, previous} of undo.reverse()) {
+            if (previous) {
+              FS.writeFile(path, previous.data);
+              FS.utime(path, previous.time, previous.time);
+            } else if (FS.analyzePath(path).exists) FS.unlink(path);
+          }
+          throw Error("Could not persist imported saves. Your existing saves are unchanged.");
+        }
+        alert(`Saves imported (${entries.length} files${renamed ? `, ${renamed} under a new name` : ""}). Reload the page to use them.`);
+      }
+
       function wesnothImportSaves() {
-        var input = document.createElement("input");
+        const input = document.createElement("input");
         input.type = "file";
         input.accept = ".zip";
-        input.onchange = function () {
-          if (!input.files || !input.files[0]) return;
-          var reader = new FileReader();
-          reader.onload = function () {
-            let entries;
-            try { entries = readStoreZip(new Uint8Array(reader.result)); }
-            catch (err) { alert(err.message); return; }
-            try {
-              FS.mkdirTree(browserSaveDirectory);
-              for (const entry of entries) {
-                FS.writeFile(`${browserSaveDirectory}/${entry.name.slice("saves/".length)}`, entry.data);
-              }
-            } catch (error) { alert("Could not write imported saves. " + error.message); return; }
-
-            Module.persistUserData().then(function () {
-              alert(
-                "Saves imported (" +
-                  entries.length +
-                  " files). Reload the page to use them."
-              );
-            }, function () { alert("Could not persist imported saves."); });
-          };
-          reader.readAsArrayBuffer(input.files[0]);
+        input.onchange = () => {
+          if (input.files?.[0]) importSaves(input.files[0]).catch(error => alert(error.message));
         };
         input.click();
       }

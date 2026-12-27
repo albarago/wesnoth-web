@@ -396,10 +396,11 @@ bool savegame::save_game(const std::string& filename)
 
 #ifdef __EMSCRIPTEN__
 		if(show_confirmation_) {
-			if(!filesystem::emscripten::syncfs_and_wait()) {
+			if(!filesystem::emscripten::syncfs_and_wait(save_index_manager_->dir())) {
 				throw game::save_game_failed(_("Could not save to browser storage. Keep this tab open and try saving again."));
 			}
 		} else {
+			// Don't hold up the game for autosaves. The page warns the player if this fails.
 			filesystem::emscripten::syncfs();
 		}
 #endif
