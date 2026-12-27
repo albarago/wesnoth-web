@@ -182,6 +182,11 @@ public:
 	//  multiple actions with a single menu button, not sure whether it is actually used.
 	void execute_action(const std::vector<std::string>& items_arg);
 
+#ifdef __EMSCRIPTEN__
+	/** Lets touch input on the map check a command before running it. */
+	bool can_execute(const hotkey::ui_command& command) const { return can_execute_command(command); }
+#endif
+
 protected:
 	virtual bool can_execute_command(const hotkey::ui_command& command) const = 0;
 	virtual bool do_execute_command(const hotkey::ui_command& command, bool press = true, bool release = false);

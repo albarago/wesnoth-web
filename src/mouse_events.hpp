@@ -170,12 +170,16 @@ private:
 	void web_touch_choose_attack(const unit& attacker, const map_location& enemy, const map_location& from,
 		const std::vector<map_location>& options);
 	void web_touch_deselect();
+	/** Whether tapping the empty castle @a hex twice should recruit there. */
+	bool web_touch_can_recruit(const map_location& hex) const;
 
 	// Pending touch choices; cleared whenever the selection changes.
 	map_location web_touch_preview_;    // hex whose route is shown; a second tap moves there
 	map_location web_touch_target_;     // enemy whose attack hexes are shown
 	map_location web_touch_attack_hex_; // chosen hex to attack web_touch_target_ from
 	bool web_touch_selected_on_press_ = false;
+	map_location web_touch_last_tap_;   // for recognizing a double tap
+	std::chrono::steady_clock::time_point web_touch_last_tap_time_{};
 #endif
 	team &current_team();
 
