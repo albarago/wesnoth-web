@@ -24,6 +24,9 @@
 #include "editor/map/context_manager.hpp"
 #include "editor/map/map_context.hpp"
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "formula/string_utils.hpp"
 #include "game_board.hpp"
 #include "generators/map_create.hpp"
@@ -276,6 +279,9 @@ void context_manager::change_addon_id()
 		for(context_ptr& context : map_contexts_) {
 			context->set_addon_id(current_addon_);
 		}
+#ifdef __EMSCRIPTEN__
+		filesystem::emscripten::syncfs();
+#endif
 	}
 }
 

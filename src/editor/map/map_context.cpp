@@ -20,6 +20,9 @@
 #include "display.hpp"
 #include "editor/action/action.hpp"
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "formula/string_utils.hpp"
 #include "game_board.hpp"
 #include "gettext.hpp"
@@ -57,6 +60,16 @@ editor_team_info::editor_team_info(const team& t)
 }
 
 const std::size_t map_context::max_action_stack_size_ = 100;
+
+#ifdef __EMSCRIPTEN__
+/** Throws filesystem::io_exception, which the save functions report, unless the browser stored the file. */
+static void commit_to_browser(const std::string& path)
+{
+	if(!filesystem::emscripten::syncfs_and_wait(path)) {
+		throw filesystem::io_exception(_("Could not save to browser storage. Keep this tab open and try saving again."));
+	}
+}
+#endif
 
 map_context::map_context(const editor_map& map, bool pure_map, const config& schedule, const std::string& addon_id)
 	: filename_()
@@ -397,6 +410,9 @@ config map_context::convert_scenario(const config& old_scenario)
 		multiplayer["id"] = filesystem::base_name(separate_map_file, true);
 
 		filesystem::write_file(separate_map_file, map_data);
+#ifdef __EMSCRIPTEN__
+		filesystem::emscripten::syncfs();
+#endif
 		multiplayer.remove_attribute("map_data");
 		multiplayer["map_file"] = filesystem::base_name(separate_map_file);
 	} else {
@@ -838,6 +854,9 @@ void map_context::save_schedule(const std::string& schedule_id, const std::strin
 		if(!wml_stream.str().empty()) {
 			filesystem::write_file(schedule_path, wml_stream.str());
 		}
+#ifdef __EMSCRIPTEN__
+		commit_to_browser(schedule_path);
+#endif
 
 	} catch(const filesystem::io_exception& e) {
 		utils::string_map symbols;
@@ -879,6 +898,9 @@ void map_context::save_scenario()
 		if(!wml_stream.str().empty()) {
 			filesystem::write_file(get_filename(), wml_stream.str());
 		}
+#ifdef __EMSCRIPTEN__
+		commit_to_browser(get_filename());
+#endif
 
 		clear_modified();
 	} catch(const filesystem::io_exception& e) {
@@ -918,6 +940,9 @@ void map_context::save_map()
 				throw editor_map_save_exception(_("Could not save into scenario"));
 			}
 		}
+#ifdef __EMSCRIPTEN__
+		commit_to_browser(get_filename());
+#endif
 
 		add_to_recent_files();
 

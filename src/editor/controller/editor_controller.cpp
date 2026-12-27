@@ -281,7 +281,15 @@ void editor_controller::custom_tods_dialog()
 
 		tods_.emplace(sch_id, std::pair(sch_name, schedule));
 		get_current_map_context().replace_schedule(schedule);
+#ifdef __EMSCRIPTEN__
+		try {
+			get_current_map_context().save_schedule(sch_id, sch_name);
+		} catch(const editor_map_save_exception& e) {
+			gui2::show_transient_message("", e.what());
+		}
+#else
 		get_current_map_context().save_schedule(sch_id, sch_name);
+#endif
 		gui_->update_tod();
 		context_manager_->refresh_all();
 	} else {

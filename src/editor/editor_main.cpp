@@ -23,6 +23,9 @@
 #include "gui/dialogs/prompt.hpp"
 #include "gui/dialogs/message.hpp"
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "editor/action/action_base.hpp"
 #include "serialization/parser.hpp"
 #include "serialization/preprocessor.hpp"
@@ -109,6 +112,10 @@ std::string initialize_addon()
 				<< "    {~add-ons/" << addon_id << "/units}\n"
 				<< "[/units]\n";
 	}
+
+#ifdef __EMSCRIPTEN__
+	filesystem::emscripten::syncfs();
+#endif
 
 	return addon_id;
 }
