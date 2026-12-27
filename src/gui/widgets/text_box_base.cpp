@@ -33,6 +33,7 @@
 #include "gui/core/event/handler.hpp"
 #include "gui/widgets/multiline_text.hpp"
 #include "gui/widgets/password_box.hpp"
+#include "web_touch_editor.hpp"
 #include <emscripten.h>
 #include <cstdlib>
 #include <memory>
@@ -69,33 +70,42 @@ extern "C" EMSCRIPTEN_KEEPALIVE int wesnoth_touch_edit_begin(double x, double y)
 		return 0;
 	}
 	top->keyboard_capture(field);
+	EM_ASM({ window.wesnothCancelTouchEditor?.(); });
 	web_editing = field;
 	const auto* password = dynamic_cast<password_box*>(field);
 	const std::string text = password ? password->get_real_value() : field->get_value();
 	const char* kind = password ? "password" : dynamic_cast<multiline_text*>(field) ? "textarea" : "text";
-	EM_ASM({ window.wesnothOpenTouchEditor(UTF8ToString($0), UTF8ToString($1)); },
-		text.c_str(), kind);
+	// Enter sends a chat message, and a touchscreen has no other way to press it.
+	const char* submit = field->id() == "chat_input" ? "Send" : "";
+	EM_ASM({ window.wesnothOpenTouchEditor(UTF8ToString($0), UTF8ToString($1), UTF8ToString($2)); },
+		text.c_str(), kind, submit);
 	return 1;
 }
 
-extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_edit_end(char* value)
+extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_edit_end(char* value, int submit)
 {
 	// stringToNewUTF8 uses the Wasm allocator. Release on every exit without
 	// requiring the Emscripten libc free symbol to be exported to page scripts.
 	const std::unique_ptr<char, decltype(&std::free)> allocated(value, &std::free);
 	auto* field = web_editing;
 	web_editing = nullptr;
-	if(!value || !field || field->get_window() != web_top_window()
+	if((!value && !submit) || !field || field->get_window() != web_top_window()
 		|| !field->get_active() || !field->is_editable()) {
 		return;
 	}
-	// Apply through the same insertion, length-limit and modification handlers
-	// as a normal SDL edit. A backspace can replace the entire string with empty.
-	field->set_selection(0, static_cast<int>(field->get_length()));
-	if(*value) {
-		field->fire(event::SDL_TEXT_INPUT, *field, std::string(value), 0, 0);
-	} else {
-		field->fire(event::SDL_KEY_DOWN, *field, SDLK_BACKSPACE, SDL_KMOD_NONE, std::string());
+	if(value) {
+		// Apply through the same insertion, length-limit and modification handlers
+		// as a normal SDL edit. A backspace can replace the entire string with empty.
+		field->set_selection(0, static_cast<int>(field->get_length()));
+		if(*value) {
+			field->fire(event::SDL_TEXT_INPUT, *field, std::string(value), 0, 0);
+		} else {
+			field->fire(event::SDL_KEY_DOWN, *field, SDLK_BACKSPACE, SDL_KMOD_NONE, std::string());
+		}
+	}
+	if(submit) {
+		field->get_window()->keyboard_capture(field);
+		wesnoth_web::queue_key_press(SDLK_RETURN);
 	}
 }
 #endif

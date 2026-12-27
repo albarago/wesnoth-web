@@ -25,6 +25,13 @@
 #include "log.hpp"
 
 #include <SDL3/SDL_keyboard.h>
+#ifdef __EMSCRIPTEN__
+#include "gui/core/event/handler.hpp"
+#include "web_touch_editor.hpp"
+#include <emscripten.h>
+#include <cstdlib>
+#endif
+
 #include <ctime>
 
 static lg::log_domain log_display("display");
@@ -32,6 +39,58 @@ static lg::log_domain log_display("display");
 
 namespace gui
 {
+#ifdef __EMSCRIPTEN__
+namespace {
+	constexpr int max_length = 256;
+	floating_textbox* web_editing = nullptr;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void wesnoth_touch_command_end(char* value, int submit, int checked)
+{
+	const std::unique_ptr<char, decltype(&std::free)> allocated(value, &std::free);
+	floating_textbox* field = web_editing;
+	web_editing = nullptr;
+	// A dialog that opened meanwhile would receive the key instead.
+	if(!field || !field->active() || gui2::is_in_dialog()) {
+		return;
+	}
+	if(submit) {
+		if(value) {
+			field->box()->set_text(value);
+		}
+		if(field->check()) {
+			field->check()->set_check(checked != 0);
+		}
+	}
+	wesnoth_web::queue_key_press(submit ? SDLK_RETURN : SDLK_ESCAPE);
+}
+
+void floating_textbox::open_touch_editor(const std::string& check_label)
+{
+	if(!EM_ASM_INT({ return window.wesnothTouchInput ? 1 : 0; })) {
+		return;
+	}
+	EM_ASM({ window.wesnothCancelTouchEditor?.(); });
+	web_editing = this;
+	EM_ASM({ window.wesnothOpenTouchEditor("", "text", UTF8ToString($0), UTF8ToString($1), UTF8ToString($2), $3, $4); },
+		mode_ == TEXTBOX_MESSAGE ? "Send" : "Go", label_string_.c_str(),
+		check_label.c_str(), check_ && check_->checked(), max_length);
+}
+
+void floating_textbox::cancel_touch_editor()
+{
+	if(web_editing == this) {
+		web_editing = nullptr;
+		EM_ASM({ window.wesnothCancelTouchEditor?.(); });
+	}
+}
+
+floating_textbox::~floating_textbox()
+{
+	cancel_touch_editor();
+}
+#endif
+
 floating_textbox::floating_textbox() :
 	box_(nullptr),
 	check_(nullptr),
@@ -47,6 +106,9 @@ void floating_textbox::close()
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	cancel_touch_editor();
+#endif
 	if(check_ != nullptr && mode_ == TEXTBOX_MESSAGE) {
 		prefs::get().set_message_private(check_->checked());
 	}
@@ -143,6 +205,9 @@ void floating_textbox::show(
 	box_.reset(new gui::textbox(100,"",true,256,font::SIZE_NORMAL,0.8,0.6));
 
 	update_location(gui);
+#ifdef __EMSCRIPTEN__
+	open_touch_editor(check_label);
+#endif
 
 #if defined(__ANDROID__) || defined(__IPHONEOS__)
 	// Show onscreen keyboard
