@@ -217,6 +217,9 @@ void flush_cache()
 {
 	sound_cache.clear();
 	music_cache.clear();
+#ifdef __EMSCRIPTEN__
+	emscripten::flush_cache();
+#endif
 }
 
 std::optional<unsigned int> get_current_track_index()
