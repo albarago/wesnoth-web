@@ -33,6 +33,9 @@
 #include "display_chat_manager.hpp"
 #include "font/standard_colors.hpp"
 #include "formula/string_utils.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "game_board.hpp"
 #include "game_config_manager.hpp"
 #include "game_end_exceptions.hpp"
@@ -174,6 +177,11 @@ void menu_handler::save_map()
 
 	try {
 		filesystem::write_file(dlg.path(), pc_.get_map().write());
+#ifdef __EMSCRIPTEN__
+		if(!filesystem::emscripten::syncfs_and_wait(dlg.path())) {
+			throw filesystem::io_exception(_("Could not save to browser storage. Keep this tab open and try saving again."));
+		}
+#endif
 		gui2::show_transient_message("", _("Map saved."));
 	} catch(const filesystem::io_exception& e) {
 		utils::string_map symbols;

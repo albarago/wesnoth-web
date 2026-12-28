@@ -38,6 +38,9 @@ int wa_ws_state(int id);
 /** Sends binary data. Returns 0 on success, -1 on error. */
 int wa_ws_send(int id, const uint8_t* data, int len);
 
+/** Returns the bytes accepted by wa_ws_send that have not left the page, or 0 if the socket cannot tell. */
+double wa_ws_buffered(int id);
+
 /** Returns number of bytes available to read. */
 int wa_ws_recv_available(int id);
 

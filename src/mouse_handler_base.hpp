@@ -224,6 +224,8 @@ protected:
 	void cancel_dragging();
 #ifdef __EMSCRIPTEN__
 	Uint32 web_touch_started_ = 0;
+	/** The last input on the map was a touch, so nothing hovers over the last touched hex. */
+	bool web_touch_input_ = false;
 	bool web_touch_can_tap_ = false;
 	/** The touch began on an empty part of the sidebar; a quick tap there deselects. */
 	bool web_touch_sidebar_tap_ = false;

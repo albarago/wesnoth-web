@@ -112,7 +112,7 @@ int texture::get_access() const
 point texture::get_raw_size() const
 {
 	point ret;
-	if(texture_) {
+	if(get()) {
 		SDL_QueryTexture(texture_.get(), nullptr, nullptr, &ret.x, &ret.y);
 	} else {
 		ret = {0, 0};
@@ -225,6 +225,9 @@ void texture::reset(int width, int height, SDL_TextureAccess access)
 	}
 
 	texture_.reset(SDL_CreateTexture(renderer, default_texture_format, access, width, height), &cleanup_texture);
+#ifdef __EMSCRIPTEN__
+	generation_ = current_generation_;
+#endif
 	if(!texture_) {
 		ERR_SDL << "When creating texture: " << SDL_GetError();
 		return;
@@ -239,6 +242,9 @@ void texture::reset(int width, int height, SDL_TextureAccess access)
 void texture::assign(SDL_Texture* t)
 {
 	texture_.reset(t, &cleanup_texture);
+#ifdef __EMSCRIPTEN__
+	generation_ = current_generation_;
+#endif
 	if (t) {
 		SDL_QueryTexture(t, nullptr, nullptr, &w_, &h_);
 	} else {

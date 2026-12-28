@@ -99,6 +99,10 @@ void set_addon_pbl_info(const std::string& addon_name, const config& cfg)
 {
 	filesystem::scoped_ostream stream = filesystem::ostream_file(get_pbl_file_path(addon_name));
 	write(*stream, cfg);
+#ifdef __EMSCRIPTEN__
+	stream.reset();
+	filesystem::emscripten::syncfs();
+#endif
 }
 
 bool have_addon_install_info(const std::string& addon_name)
@@ -159,14 +163,19 @@ bool remove_local_addon(const std::string& addon)
 
 bool uninstall_local_addon(const std::string& addon)
 {
+#ifdef __EMSCRIPTEN__
+	filesystem::emscripten::addon_install removal(addon);
+#endif
 	if(!remove_local_addon(addon)) {
 		return false;
 	}
 #ifdef __EMSCRIPTEN__
-	return filesystem::emscripten::syncfs_and_wait();
-#else
-	return true;
+	if(!filesystem::emscripten::syncfs_and_wait(filesystem::get_addons_dir() + "/" + addon)) {
+		return false;
+	}
+	removal.keep();
 #endif
+	return true;
 }
 
 namespace {

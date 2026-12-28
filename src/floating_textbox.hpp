@@ -34,6 +34,9 @@ namespace gui{
 	class floating_textbox{
 	public:
 		floating_textbox();
+#ifdef __EMSCRIPTEN__
+		~floating_textbox();
+#endif
 
 		TEXTBOX_MODE mode() const { return mode_; }
 		const std::unique_ptr<gui::button>& check() const { return check_; }
@@ -49,6 +52,12 @@ namespace gui{
 		bool active() const { return box_.get() != nullptr; }
 
 	private:
+#ifdef __EMSCRIPTEN__
+		/** Shows the page's text field, which can open the software keyboard. */
+		void open_touch_editor(const std::string& check_label);
+		void cancel_touch_editor();
+#endif
+
 		std::unique_ptr<gui::textbox> box_;
 		std::unique_ptr<gui::button> check_;
 

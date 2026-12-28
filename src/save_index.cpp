@@ -17,6 +17,9 @@
 
 #include "config.hpp"
 #include "filesystem.hpp"
+#ifdef __EMSCRIPTEN__
+#include "filesystem_emscripten.hpp"
+#endif
 #include "format_time_summary.hpp"
 #include "game_end_exceptions.hpp"
 #include "game_errors.hpp"
@@ -386,6 +389,9 @@ void save_index_class::delete_game(const std::string& name)
 
 	filesystem::delete_file(dir() + "/" + name);
 	remove(name);
+#ifdef __EMSCRIPTEN__
+	filesystem::emscripten::syncfs();
+#endif
 }
 
 create_save_info::create_save_info(const std::shared_ptr<save_index_class>& manager)

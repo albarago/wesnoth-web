@@ -8,13 +8,16 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace wesnoth_web {
 
 // The server's four-byte negotiation and all TLS records travel unchanged over the relay.
-template <class Error, class Disconnected = Error>
+// Error: the connection cannot be used. Disconnected: the socket was lost.
+// Closed: the server ended the TLS session cleanly.
+template <class Error, class Disconnected = Error, class Closed = Error>
 class websocket_transport {
 public:
 	websocket_transport(std::string host, const std::string& port, const char* ca_file = "/data/certificates/cacert.pem")
@@ -45,7 +48,7 @@ public:
 			if(wa_ws_recv(id_, reinterpret_cast<uint8_t*>(&response), 4) != 4) throw Error("Incomplete server handshake");
 			if(local) return ready_ = true;
 			if(response != 0) throw Error("Server declined upstream TLS");
-			tls_ = std::make_unique<tls_client<Error>>(host_, ca_file_.c_str());
+			tls_ = std::make_unique<tls_client<Error, Closed>>(host_, ca_file_.c_str());
 		}
 		feed_tls();
 		ready_ = tls_->handshake();
@@ -55,6 +58,11 @@ public:
 
 	bool using_tls() const { return ready_ && tls_ != nullptr; }
 
+	/**
+	 * Appends everything received so far to target. When this throws, target still holds
+	 * the bytes that arrived before the end of the connection. Decode them first: the
+	 * server's reason for closing is often the last message.
+	 */
 	void receive(std::vector<uint8_t>& target)
 	{
 		if(!ready_) throw Error("Server handshake is incomplete");
@@ -83,22 +91,35 @@ public:
 		if(!ready_ || !is_open()) throw Error("Server connection is unavailable");
 		std::size_t offset = 0;
 		while(offset < bytes.size()) {
-			const auto size = std::min<std::size_t>(bytes.size() - offset, 16384);
-			if(!tls_) {
-				send_wire(bytes.data() + offset, size);
-				offset += size;
-			} else {
-				const auto sent = tls_->write(bytes.data() + offset, size);
-				flush_tls();
-				offset += sent;
-				if(!sent) {
-					yield();
-					is_open();
-					feed_tls();
-				}
+			const auto sent = send_some(bytes.data() + offset, bytes.size() - offset);
+			offset += sent;
+			if(!sent) {
+				yield();
+				is_open();
+				feed_tls();
 			}
 		}
 	}
+
+	/**
+	 * Sends one chunk and returns its size. Zero means that TLS needs incoming data first:
+	 * call receive(), then repeat the call with the same arguments.
+	 */
+	std::size_t send_some(const uint8_t* data, std::size_t length)
+	{
+		if(!ready_ || !is_open()) throw Error("Server connection is unavailable");
+		const auto size = std::min<std::size_t>(length, 16384);
+		if(!tls_) {
+			send_wire(data, size);
+			return size;
+		}
+		const auto sent = tls_->write(data, size);
+		flush_tls();
+		return sent;
+	}
+
+	/** Bytes sent but still waiting in the page. */
+	std::size_t buffered() const { return static_cast<std::size_t>(wa_ws_buffered(id_)); }
 
 	void close()
 	{
@@ -134,6 +155,6 @@ private:
 	int id_ = 0;
 	bool sent_request_ = false;
 	bool ready_ = false;
-	std::unique_ptr<tls_client<Error>> tls_;
+	std::unique_ptr<tls_client<Error, Closed>> tls_;
 };
 } // namespace wesnoth_web

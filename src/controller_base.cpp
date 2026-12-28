@@ -305,6 +305,7 @@ void controller_base::handle_event(const SDL_Event& event)
 		}
 		break;
 	case DOUBLE_CLICK_EVENT:
+#ifndef __EMSCRIPTEN__ // A long press opens this menu; quick taps select, deselect, confirm or recruit.
 		{
 			int x = static_cast<int>(reinterpret_cast<std::intptr_t>(event.user.data1));
 			int y = static_cast<int>(reinterpret_cast<std::intptr_t>(event.user.data2));
@@ -320,6 +321,7 @@ void controller_base::handle_event(const SDL_Event& event)
 						  get_display());
 			}
 		}
+#endif
 		break;
 
 	case SDL_FINGERUP:
