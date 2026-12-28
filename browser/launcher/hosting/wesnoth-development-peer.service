@@ -8,6 +8,7 @@ PartOf=wesnoth-development-stock.service
 ExecStart=/opt/wesnoth/deploy/lobby-peer/run-proxy wesnoth-development-stock /run/wesnoth-development-peer/game/lobby.sock
 Restart=always
 RestartSec=2
+MemoryMax=256M
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

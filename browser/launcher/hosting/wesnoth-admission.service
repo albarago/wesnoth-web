@@ -17,6 +17,8 @@ Environment=ADMISSION_RETRY_AFTER=15
 ExecStart=/usr/bin/env node /opt/wesnoth/deploy/admission.mjs
 Restart=always
 RestartSec=1
+MemoryHigh=384M
+MemoryMax=512M
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

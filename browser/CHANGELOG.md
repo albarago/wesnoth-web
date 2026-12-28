@@ -2,6 +2,18 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## December 28, 2026 · `b7ff8717b8f6`
+
+- Added **Send** and **Cancel** to chat on touch devices, in the lobby and in the message bar during a match. The keyboard's return key sends too. `e4f56f63`
+- Double-tapping a castle hex opens the recruit list when your leader is on a keep. With that leader selected, a second tap on a castle hex recruits. Drag to move there. `2caa74b6`
+- Tapping a selected unit again now shows it as deselected. `9575fcfa`
+- Made saving, importing and leaving the page more reliable. A save is confirmed once the browser has stored it, a failed save can be retried or downloaded, damaged import archives are rejected, and a language that won't download no longer holds up startup. `9685526c`
+- Recovered the picture when the browser drops the graphics context, and enlarged the engine stack to fix a crash when opening some Help pages. `267a8b77`, `652fd663`
+- Fixed volume, looping and memory use for sound and music. `2cf624e2`
+- Showed the server's reason after a kick. Rejoin is offered only when the connection was lost. `8ad7537c`
+- The relay limits connections and memory per player address, so one client can't exhaust it. Its services also have memory limits.
+- The build and its browser check now fail on real errors. `b7ff8717`
+
 ## December 25, 2026 · `5afa652b4939`
 
 - Fixed End Turn, Menu and the other in-game buttons going dead after entering or leaving fullscreen, or resizing the window, while a dialog was open. The rebuilt buttons were attached to the dialog and stopped responding when it closed. `5afa652b`

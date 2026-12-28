@@ -74,6 +74,7 @@ handle @development_socket {
 	reverse_proxy 127.0.0.1:8043 {
 		header_up -Authorization
 		header_up -Cookie
+		header_up X-Wesnoth-Client {http.request.remote.host}
 	}
 }
 
@@ -94,6 +95,7 @@ handle @stable_play {
 	reverse_proxy 127.0.0.1:8042 {
 		header_up -Authorization
 		header_up -Cookie
+		header_up X-Wesnoth-Client {http.request.remote.host}
 		header_down -Cross-Origin-Opener-Policy
 		header_down -Cross-Origin-Embedder-Policy
 		header_down -X-Content-Type-Options
@@ -105,6 +107,7 @@ handle @admissions {
 	reverse_proxy 127.0.0.1:8042 {
 		header_up -Authorization
 		header_up -Cookie
+		header_up X-Wesnoth-Client {http.request.remote.host}
 		header_down -Cross-Origin-Opener-Policy
 		header_down -Cross-Origin-Embedder-Policy
 		header_down -X-Content-Type-Options

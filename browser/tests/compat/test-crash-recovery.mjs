@@ -37,10 +37,14 @@ try {
           released:false,addEventListener(){},release(){this.released=true;window.qaWakeReleases++;return Promise.resolve();}
         })}});
         window.qaDocument=crypto.randomUUID();window.qaWrites=0;
+        // Count real save transactions, whichever code path starts them.
+        const transaction=IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction=function(stores,mode,...rest){
+          if(mode==='readwrite') window.qaWrites++;
+          return transaction.call(this,stores,mode,...rest);
+        };
         window.wesnothPrepareAcceptance=({FS})=>{
           window.qaFS=FS;
-          const sync=FS.syncfs.bind(FS);
-          FS.syncfs=(populate,...args)=>{if(!populate) window.qaWrites++;return sync(populate,...args);};
         };
       });
       await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -60,6 +64,7 @@ try {
     await page.waitForFunction(()=>!!document.fullscreenElement && !!window.qaFS);
     await page.waitForTimeout(100);
     const writes=await page.evaluate(()=>qaWrites);
+    assert.ok(writes>0,'The write counter must see the save made before the crash');
     await page.evaluate(()=>{try {abort('Controlled recovery assertion');}catch{}});
     await page.locator('#session-action').waitFor({state:'visible'});
     await page.waitForFunction(()=>!document.fullscreenElement && qaWakeReleases>0);
