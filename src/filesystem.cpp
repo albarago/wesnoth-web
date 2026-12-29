@@ -727,13 +727,20 @@ std::vector<filesystem::detail::ios_legacy_save_migration> filesystem::detail::f
 }
 
 #if defined(WESNOTH_BOOST_OS_IOS)
+// The iCloud Drive Documents directory chosen as the userdata root, if any.
+// Used to decide whether local saves need to be migrated into the container.
+static std::string ios_icloud_user_data_dir;
+
 static std::string get_default_ios_user_data_dir()
 {
+	ios_icloud_user_data_dir.clear();
+
 	// Prefer the app's ubiquity Documents container when it is available.
 	// That path remains locally accessible offline; if iCloud Drive is unavailable,
 	// fall back to the local SDL preferences directory.
 	if(const auto icloud_documents_dir = desktop::apple::get_icloud_drive_documents_dir()) {
 		LOG_FS << "Using iCloud Drive userdata directory: " << *icloud_documents_dir;
+		ios_icloud_user_data_dir = *icloud_documents_dir;
 		return *icloud_documents_dir;
 	}
 
@@ -747,6 +754,162 @@ static std::string get_default_ios_user_data_dir()
 
 	WRN_FS << "iCloud Drive userdata directory unavailable and SDL_GetPrefPath failed; falling back to ~/.wesnoth" << get_version_path_suffix();
 	return "~/.wesnoth" + get_version_path_suffix();
+}
+
+// Whether a save called @a filename already exists in @a dir. iCloud Drive can
+// represent a file that has not been downloaded yet as a hidden
+// ".<name>.icloud" placeholder, so that counts as taken too. Anything other
+// than a definite "not found" (including errors) counts as taken so that we
+// never risk overwriting anything.
+static bool ios_save_name_taken(const bfs::path& dir, const bfs::path& filename)
+{
+	error_code ec;
+	if(bfs::symlink_status(dir / filename, ec).type() != bfs::file_not_found) {
+		return true;
+	}
+
+	const bfs::path placeholder = dir / ("." + filename.string() + ".icloud");
+	return bfs::symlink_status(placeholder, ec).type() != bfs::file_not_found;
+}
+
+// A free name in @a dir derived from @a filename by inserting "-<tag>" (then
+// "-<tag>2", "-<tag>3", ...) before the extension, e.g. "Save7-local.gz".
+static utils::optional<bfs::path> ios_unique_save_target(
+	const bfs::path& dir, const bfs::path& filename, const std::string& tag)
+{
+	const std::string stem = filename.stem().string();
+	const std::string extension = filename.extension().string();
+	for(int i = 1; i < 1000; ++i) {
+		const bfs::path candidate = stem + "-" + tag + (i == 1 ? "" : std::to_string(i)) + extension;
+		if(!ios_save_name_taken(dir, candidate)) {
+			return dir / candidate;
+		}
+	}
+
+	return utils::nullopt;
+}
+
+// Whether the userdata root is the iCloud Drive container, so that saves left
+// in the local SDL preferences directory have to be brought into it.
+static bool ios_user_data_dir_is_icloud()
+{
+	if(!ios_icloud_user_data_dir.empty() && bfs::path(ios_icloud_user_data_dir) == user_data_dir) {
+		return true;
+	}
+
+	return false;
+}
+
+// Copy each save in @a local_dir into @a saves_dir and remove the local copy.
+// Existing saves are never overwritten: on a name clash the local save is
+// stored under a new name. A save that fails to copy stays where it is, so it
+// is retried on the next launch.
+static void migrate_local_ios_saves_from(const bfs::path& local_dir, const bfs::path& saves_dir)
+{
+	error_code ec;
+	if(!bfs::is_directory(local_dir, ec)) {
+		return;
+	}
+
+	if(bfs::equivalent(local_dir, saves_dir, ec) && !ec) {
+		return;
+	}
+
+	std::vector<bfs::path> sources;
+	bfs::directory_iterator end;
+	for(bfs::directory_iterator it(local_dir, ec); it != end; it.increment(ec)) {
+		if(ec) {
+			ERR_FS << "Unable to enumerate local iOS saves at " << local_dir.string() << ": " << ec.message();
+			return;
+		}
+
+		sources.push_back(it->path());
+	}
+
+	if(ec) {
+		ERR_FS << "Unable to inspect local iOS save directory at " << local_dir.string() << ": " << ec.message();
+		return;
+	}
+
+	unsigned migrated = 0, renamed = 0, skipped = 0;
+	for(const bfs::path& source : sources) {
+		const bfs::path filename = source.filename();
+		if(filename.string().front() == '.' || !bfs::is_regular_file(bfs::symlink_status(source, ec))) {
+			WRN_FS << "Not migrating " << source.string() << " to iCloud Drive: not a regular save file";
+			ec.clear();
+			++skipped;
+			continue;
+		}
+
+		bfs::path target = saves_dir / filename;
+		if(ios_save_name_taken(saves_dir, filename)) {
+			const auto renamed_target = ios_unique_save_target(saves_dir, filename, "local");
+			if(!renamed_target) {
+				ERR_FS << "Not migrating local iOS save " << source.string() << ": " << target.string()
+					<< " already exists and no free alternative name was found";
+				++skipped;
+				continue;
+			}
+
+			WRN_FS << "iCloud Drive save " << target.string() << " already exists; keeping both and migrating local save "
+				<< source.string() << " as " << renamed_target->string();
+			target = *renamed_target;
+			++renamed;
+		}
+
+		// copy_options::none fails instead of overwriting if the target appeared meanwhile.
+		bfs::copy_file(source, target, bfs::copy_options::none, ec);
+		if(ec) {
+			ERR_FS << "Unable to copy local iOS save " << source.string() << " to " << target.string() << ": " << ec.message();
+			ec.clear();
+			++skipped;
+			continue;
+		}
+
+		// Keep the original modification time; the load dialog sorts saves by it.
+		const auto source_time = bfs::last_write_time(source, ec);
+		if(!ec) {
+			bfs::last_write_time(target, source_time, ec);
+		}
+		ec.clear();
+
+		LOG_FS << "Migrated local iOS save " << source.string() << " to " << target.string();
+		++migrated;
+
+		bfs::remove(source, ec);
+		if(ec) {
+			WRN_FS << "Copied local iOS save but could not remove source " << source.string() << ": " << ec.message();
+			ec.clear();
+		}
+	}
+
+	// Warning level so this one-time summary shows up in default logs.
+	if(migrated > 0 || skipped > 0) {
+		WRN_FS << "Local iOS save migration from " << local_dir.string() << " to " << saves_dir.string() << ": "
+			<< migrated << " migrated (" << renamed << " under a new name), " << skipped << " skipped";
+	}
+}
+
+// When the userdata root is the iCloud Drive container, saves written while
+// iCloud was unavailable (or by builds that used the local SDL preferences
+// directory) are no longer visible. Bring them into the container.
+static void migrate_local_ios_saves_to_icloud()
+{
+	if(!ios_user_data_dir_is_icloud()) {
+		return;
+	}
+
+	char* sdl_pref_path = SDL_GetPrefPath("wesnoth.org", "iWesnoth");
+	if(!sdl_pref_path) {
+		return;
+	}
+
+	const bfs::path local_root = sdl_pref_path;
+	SDL_free(sdl_pref_path);
+
+	const bfs::path saves_dir = bfs::path(get_saves_dir());
+	migrate_local_ios_saves_from(local_root / "saves", saves_dir);
+	migrate_local_ios_saves_from(local_root / "sync" / "saves", saves_dir);
 }
 
 static void migrate_legacy_ios_saves()
@@ -821,9 +984,18 @@ static void migrate_ios_save_directory_layout()
 		}
 
 		const bfs::path source = it->path();
-		const bfs::path target = saves_dir / source.filename();
-		if(bfs::exists(target)) {
-			continue;
+		bfs::path target = saves_dir / source.filename();
+		if(ios_save_name_taken(saves_dir, source.filename())) {
+			const auto renamed_target = ios_unique_save_target(saves_dir, source.filename(), "sync");
+			if(!renamed_target) {
+				ERR_FS << "Not migrating iOS save " << source.string() << ": " << target.string()
+					<< " already exists and no free alternative name was found";
+				continue;
+			}
+
+			WRN_FS << "iOS save " << target.string() << " already exists; keeping both and migrating "
+				<< source.string() << " as " << renamed_target->string();
+			target = *renamed_target;
 		}
 
 		bfs::rename(source, target, ec);
@@ -880,6 +1052,7 @@ static void setup_user_data_dir()
 #if defined(WESNOTH_BOOST_OS_IOS)
 	migrate_legacy_ios_saves();
 	migrate_ios_save_directory_layout();
+	migrate_local_ios_saves_to_icloud();
 #endif
 
 	if(file_exists(get_unsynced_prefs_file()) && !file_exists(get_synced_prefs_file())) {
