@@ -797,6 +797,17 @@ static bool ios_user_data_dir_is_icloud()
 		return true;
 	}
 
+#if TARGET_OS_SIMULATOR
+	// Test hook: the simulator cannot provide a real ubiquity container for an
+	// unsigned build, so allow treating an overridden --userdata-dir as one.
+	// Launch with SIMCTL_CHILD_WESNOTH_IOS_SIMULATE_ICLOUD_ROOT=1 to enable it.
+	const char* simulate = std::getenv("WESNOTH_IOS_SIMULATE_ICLOUD_ROOT");
+	if(simulate && std::string(simulate) == "1") {
+		WRN_FS << "WESNOTH_IOS_SIMULATE_ICLOUD_ROOT=1: treating " << user_data_dir.string() << " as the iCloud Drive userdata directory";
+		return true;
+	}
+#endif
+
 	return false;
 }
 
