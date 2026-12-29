@@ -5261,6 +5261,7 @@
 				B5599E8F0EC64D18008DD061 /* Copy Frameworks */,
 				B5BB6CFC0F8948FB00444FBF /* Copy Game Server */,
 				91C2A6EB1B843AA900346948 /* Copy Translations (if present) */,
+				4E5D1C0A2FA0000100A1C10D /* Expand iCloud Container Key */,
 				46A24B12BA682B189938E298 /* Headers */,
 			);
 			buildRules = (
@@ -5432,6 +5433,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "cd \"$SOURCE_ROOT/../..\"\nif [ -e \"./translations\" ]; then\nrsync -rv --delete \"./translations\" \"$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\";\nfi\n";
+		};
+		4E5D1C0A2FA0000100A1C10D /* Expand iCloud Container Key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Expand iCloud Container Key";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Xcode does not expand build settings in Info.plist keys, so Info-iOS.plist\n# names the NSUbiquitousContainers entry iCloud.$(PRODUCT_BUNDLE_IDENTIFIER).\n# Rename that entry in the processed Info.plist to the real container ID.\nplist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nplaceholder='iCloud.$(PRODUCT_BUNDLE_IDENTIFIER)'\ncontainer=\"iCloud.${PRODUCT_BUNDLE_IDENTIFIER}\"\nbuddy=/usr/libexec/PlistBuddy\n\nif ! \"$buddy\" -c \"Print :NSUbiquitousContainers:${placeholder}\" \"$plist\" >/dev/null 2>&1; then\n\texit 0\nfi\n\nif \"$buddy\" -c \"Print :NSUbiquitousContainers:${container}\" \"$plist\" >/dev/null 2>&1; then\n\t\"$buddy\" -c \"Delete :NSUbiquitousContainers:${placeholder}\" \"$plist\"\nelse\n\t\"$buddy\" -c \"Copy :NSUbiquitousContainers:${placeholder} :NSUbiquitousContainers:${container}\" -c \"Delete :NSUbiquitousContainers:${placeholder}\" \"$plist\"\nfi\necho \"NSUbiquitousContainers entry set to ${container}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
