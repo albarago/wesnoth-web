@@ -1423,6 +1423,14 @@ void mouse_handler::select_hex(const map_location& hex, const bool browse, const
 		next_unit_ = unit->get_location();
 
 		{
+#ifdef __EMSCRIPTEN__
+			// Touch has no hover, so a tap on a unit whose side is not moving shows
+			// the reach it will have on its turn, as show_reach_for_unit() does.
+			std::unique_ptr<unit_movement_resetter> move_reset;
+			if(web_touch_input_ && unit->side() != side_num_) {
+				move_reset = std::make_unique<unit_movement_resetter>(*unit);
+			}
+#endif
 			current_paths_ = pathfind::paths(*unit, false, true, gui().viewing_team(), path_turns_);
 		}
 
