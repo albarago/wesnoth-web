@@ -2,6 +2,10 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## December 29, 2026 · `70b4c8f28761`
+
+- Tapping an enemy now shows how far it can move on its next turn, as hovering does with a mouse. It used to show only the moves the enemy had left, usually none. `70b4c8f2`
+
 ## December 28, 2026 · `b7ff8717b8f6`
 
 - Added **Send** and **Cancel** to chat on touch devices, in the lobby and in the message bar during a match. The keyboard's return key sends too. `e4f56f63`
