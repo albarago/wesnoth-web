@@ -112,6 +112,12 @@
       #import-dialog ul { max-height: 30dvh; margin: 8px 0; padding-left: 20px; overflow: auto; overflow-wrap: anywhere; }
       #import-dialog form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
       #import-dialog button:first-of-type { background: #20505e; }
+      #import-dialog fieldset { margin: 8px 0; padding: 0; border: 0; max-height: 45dvh; overflow: auto; }
+      #import-dialog label { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
+      #import-dialog label.name { flex-wrap: wrap; margin: 8px 0; }
+      #import-dialog input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0 0 0 4px; }
+      #import-dialog input[type="text"] { flex: 1 1 12rem; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 4px 10px;
+        color: inherit; background: #0f151b; border: 1px solid #a59270; border-radius: 5px; font: inherit; }
 
       #game-frame { position: relative; flex: none; }
       #mp-registration { position: absolute; touch-action: manipulation; }
@@ -1693,7 +1699,7 @@
               saveNoticeShown = false;
               persistUserData(browserSaveDirectory).catch(() => {});
             }],
-            ["Download saves", () => wesnothExportSaves()],
+            ["Download saves", () => downloadSaves()],
             ["Dismiss", () => saveNotice.hide()],
           ]);
         }
@@ -1720,7 +1726,7 @@
                 await Promise.race([persistUserData().catch(() => {}), new Promise(resolve => setTimeout(resolve, 5000))]);
                 if (unsavedGames) {
                   graphicsNotice.show("Your saved games could not be stored. Download them before reloading.", [
-                    ["Download saves", () => wesnothExportSaves()],
+                    ["Download saves", () => downloadSaves()],
                     ["Reload anyway", reloadNow],
                   ]);
                 } else reloadNow();
@@ -1816,7 +1822,7 @@
           else if (["stopped", "error", "crashed"].includes(overlay.dataset.stage)) location.reload();
         });
         const downloadUnsaved = document.getElementById("session-download");
-        downloadUnsaved.addEventListener("click", () => wesnothExportSaves());
+        downloadUnsaved.addEventListener("click", () => downloadSaves());
         for (const event of ["keydown", "keyup", "keypress"]) {
           action.addEventListener(event, e => e.stopPropagation());
           downloadUnsaved.addEventListener(event, e => e.stopPropagation());
@@ -2133,7 +2139,7 @@
           var lv = new DataView(lh.buffer);
           lv.setUint32(0, 0x04034b50, true); // signature
           lv.setUint16(4, 20, true); // version needed
-          lv.setUint16(6, 0, true); // flags
+          lv.setUint16(6, 0x0800, true); // flags: names are UTF-8
           lv.setUint16(8, 0, true); // compression: store
           lv.setUint16(10, 0, true); // mod time
           lv.setUint16(12, 0, true); // mod date
@@ -2153,7 +2159,7 @@
           cv.setUint32(0, 0x02014b50, true); // signature
           cv.setUint16(4, 20, true); // version made by
           cv.setUint16(6, 20, true); // version needed
-          cv.setUint16(8, 0, true); // flags
+          cv.setUint16(8, 0x0800, true); // flags: names are UTF-8
           cv.setUint16(10, 0, true); // compression: store
           cv.setUint16(12, 0, true); // mod time
           cv.setUint16(14, 0, true); // mod date
@@ -2216,18 +2222,18 @@
           if (done) break;
           if (value.length > size - length) {
             reader.cancel().catch(() => {});
-            throw Error("Damaged save in archive");
+            throw Error("Damaged file in archive");
           }
           result.set(value, length);
           length += value.length;
         }
-        if (length !== size) throw Error("Damaged save in archive");
+        if (length !== size) throw Error("Damaged file in archive");
         return result;
       }
 
-      // Returns the saves in an archive. Only a base name ever leaves this function.
-      async function readSaveZip(data) {
-        const invalid = () => Error("Invalid Wesnoth save archive");
+      // Lists the files in an archive without unpacking them. Unsafe paths reject the whole archive.
+      function listZip(data) {
+        const invalid = () => Error("Invalid ZIP archive");
         const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
         let tail = data.length - 22;
         const lowest = Math.max(0, tail - 65535);
@@ -2240,53 +2246,114 @@
         if (count > importLimits.entries || end > tail) throw invalid();
 
         const files = [];
-        const names = new Set();
-        let total = 0;
         let pos = start;
         for (let i = 0; i < count; i++) {
           if (pos + 46 > end || view.getUint32(pos, true) !== 0x02014b50) throw invalid();
-          const flags = view.getUint16(pos + 8, true);
-          const method = view.getUint16(pos + 10, true);
-          const crc = view.getUint32(pos + 16, true);
-          const packed = view.getUint32(pos + 20, true);
-          const size = view.getUint32(pos + 24, true);
           const nameEnd = pos + 46 + view.getUint16(pos + 28, true);
           const next = nameEnd + view.getUint16(pos + 30, true) + view.getUint16(pos + 32, true);
-          const local = view.getUint32(pos + 42, true);
           if (next > end) throw invalid();
-          const path = new TextDecoder("utf-8", {fatal: true}).decode(data.subarray(pos + 46, nameEnd));
-          pos = next;
-
+          let path;
+          try { path = new TextDecoder("utf-8", {fatal: true}).decode(data.subarray(pos + 46, nameEnd)); }
+          catch (_) { throw Error("Invalid filename in archive"); }
           const segments = path.split("/");
           if (/[\\\u0000-\u001f]/u.test(path) || segments.includes("..") || segments.includes(".") || segments[0] === "") {
-            throw Error("Invalid save filename in archive");
+            throw Error("Invalid filename in archive");
           }
-          const name = segments.pop();
+          const file = {
+            segments, start,
+            flags: view.getUint16(pos + 8, true),
+            method: view.getUint16(pos + 10, true),
+            crc: view.getUint32(pos + 16, true),
+            packed: view.getUint32(pos + 20, true),
+            size: view.getUint32(pos + 24, true),
+            local: view.getUint32(pos + 42, true),
+          };
+          pos = next;
           // Folders, and what macOS adds beside the files.
+          const name = segments.at(-1);
           if (!name || segments[0] === "__MACOSX" || name === ".DS_Store" || name.startsWith("._")) continue;
-          // saves/<name>, the same inside one wrapping folder, or loose save files.
-          const inSaves = segments.at(-1) === "saves" && segments.length <= 2;
-          if (!inSaves && !(segments.length === 0 && /\.(gz|bz2)$/i.test(name))) throw Error("Invalid save filename in archive");
-          if (names.has(name)) throw Error("Invalid save filename in archive");
-          if (flags & 1) throw Error("Encrypted archives cannot be imported");
-          if (method !== 0 && method !== 8) throw Error("This archive uses an unsupported compression method");
-          total += size;
-          if (size > importLimits.file || total > importLimits.total) throw Error("This archive is too large to import");
-          if (local + 30 > start || view.getUint32(local, true) !== 0x04034b50) throw invalid();
-          const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-          if (from + packed > start || (method === 0 && packed !== size)) throw Error("Incomplete save archive");
-          const raw = data.subarray(from, from + packed);
-          let contents = raw;
-          if (method === 8) {
-            try { contents = await inflateEntry(raw, size); }
-            catch (_) { throw Error("Damaged save in archive"); }
-          }
-          if (crc32(contents) !== crc) throw Error("Damaged save in archive");
-          names.add(name);
-          files.push({name, data: contents});
+          files.push(file);
         }
-        if (!files.length) throw Error("This archive contains no saved games");
         return files;
+      }
+
+      async function unpackZipFile(data, {start, flags, method, crc, packed, size, local}) {
+        const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        if (flags & 1) throw Error("Encrypted archives cannot be imported");
+        if (method !== 0 && method !== 8) throw Error("This archive uses an unsupported compression method");
+        if (local + 30 > start || view.getUint32(local, true) !== 0x04034b50) throw Error("Invalid ZIP archive");
+        const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        if (from + packed > start || (method === 0 && packed !== size)) throw Error("Incomplete archive");
+        let contents = data.subarray(from, from + packed);
+        if (method === 8) {
+          try { contents = await inflateEntry(contents, size); }
+          catch (_) { throw Error("Damaged file in archive"); }
+        }
+        if (crc32(contents) !== crc) throw Error("Damaged file in archive");
+        return contents;
+      }
+
+      // An add-on is a folder with a _main.cfg. Its name matters, because its own files refer to it.
+      // GitHub and some other sites add a branch or version to the folder, so those are checked with the player.
+      function addonFolders(files, archiveName) {
+        const roots = files.filter(file => file.segments.at(-1) === "_main.cfg").map(file => file.segments.slice(0, -1))
+          .sort((a, b) => a.length - b.length);
+        const folders = [];
+        for (const root of roots) {
+          if (root.some(part => part.startsWith("."))) continue;
+          if (folders.some(other => other.root.every((part, i) => part === root[i]))) continue;
+          const given = root.length ? root.at(-1) : archiveName.replace(/\.zip$/i, "").replace(/ ?\(\d+\)$/, "");
+          const id = given.replace(/-(main|master|v?\d+(\.\d+)+)$/i, "");
+          folders.push({root, id, unsure: !root.length || id !== given, files: []});
+        }
+        return folders;
+      }
+
+      const legalAddonName = name => name.length > 0 && name.length <= 255 && !/["*\/:<>?\\|~\u0000-\u001f\u007f]/.test(name) &&
+        !name.includes("..") && !name.startsWith(".") && !name.endsWith(".") && name.trim() === name;
+
+      // Sorts an archive into saved games, editor maps, editor scenarios and add-ons, and unpacks those.
+      async function readImportZip(data, archiveName) {
+        const listed = listZip(data);
+        const found = {saves: [], maps: [], scenarios: [], addons: addonFolders(listed, archiveName), skipped: 0};
+        const wanted = [];
+        for (const file of listed) {
+          const {segments} = file;
+          const addon = found.addons.find(({root}) => segments.length > root.length && root.every((part, i) => part === segments[i]));
+          if (addon) {
+            const inside = segments.slice(addon.root.length);
+            // Version control, editor backups and the like. The add-ons server doesn't take them either.
+            if (inside.some(part => part.startsWith(".")) || inside.at(-1).endsWith("~")) continue;
+            if (!inside.every(legalAddonName)) throw Error(`The add-on has a file with an unsupported name: ${inside.join("/")}`);
+            wanted.push({file, list: addon.files, name: inside.join("/")});
+            continue;
+          }
+          const name = segments.at(-1);
+          const folder = segments.slice(0, -1);
+          const loose = folder.length === 0;
+          const list =
+            // saves/<name>, the same inside one wrapping folder, or loose save files.
+            (folder.at(-1) === "saves" && folder.length <= 2) || (loose && /\.(gz|bz2)$/i.test(name)) ? found.saves :
+            (/^(.+\/)?editor\/maps$/.test(folder.join("/")) && folder.length <= 3) || (folder.length <= 1 && /\.(map|mask)$/i.test(name)) ? found.maps :
+            /^(.+\/)?editor\/scenarios$/.test(folder.join("/")) && folder.length <= 3 ? found.scenarios : null;
+          if (list) wanted.push({file, list, name});
+          else if (found.addons.length) found.skipped++;
+          else throw Error(`This archive has a file that is not a saved game, map or add-on: ${segments.join("/")}`);
+        }
+        if (!wanted.length) throw Error("This archive contains no saved games, maps or add-ons");
+        let total = 0;
+        for (const {file} of wanted) {
+          total += file.size;
+          if (file.size > importLimits.file || total > importLimits.total) throw Error("This archive is too large to import");
+        }
+        const names = new Map();
+        for (const {file, list, name} of wanted) {
+          if (!names.has(list)) names.set(list, new Set());
+          if (names.get(list).has(name)) throw Error("This archive has two files with the same name");
+          names.get(list).add(name);
+          list.push({name, data: await unpackZipFile(data, file)});
+        }
+        return found;
       }
 
       function crc32(buf) {
@@ -2332,46 +2399,96 @@
         return moved;
       }
 
-      function wesnothExportSaves() {
-        var files = {};
-        var unreadable = 0;
-        function readRecursive(dir, prefix) {
-          if (!FS.analyzePath(dir).exists) return;
-            FS.readdir(dir)
-              .filter(function (e) {
-                return e !== "." && e !== "..";
-              })
-              .forEach(function (name) {
-                var path = dir + "/" + name;
-                var stat = FS.stat(path);
-                if (FS.isDir(stat.mode)) {
-                  readRecursive(path, prefix + name + "/");
-                } else {
-                  try { files[prefix + name] = FS.readFile(path); }
-                  catch (e) { unreadable++; console.error("Could not export", path, e); }
-                }
-              });
-        }
-        readRecursive(browserSaveDirectory, "saves/");
+      const browserMapDirectory = "/userdata/sync/editor/maps";
+      const browserScenarioDirectory = "/userdata/sync/editor/scenarios";
+      const browserAddonDirectory = "/userdata/data/add-ons";
 
-        if (unreadable) alert(unreadable + " save(s) could not be read and are missing from this download.");
-        if (Object.keys(files).length === 0) {
-          alert("No save data found.");
+      // Files below a folder, as {path, name}, with the name relative to it.
+      function filesIn(root) {
+        const files = [];
+        (function walk(folder, prefix) {
+          if (!FS.analyzePath(folder).exists) return;
+          for (const name of FS.readdir(folder)) {
+            if (name === "." || name === "..") continue;
+            const path = `${folder}/${name}`;
+            if (FS.isDir(FS.stat(path).mode)) walk(path, `${prefix}${name}/`);
+            else files.push({path, name: prefix + name});
+          }
+        })(root, "");
+        return files;
+      }
+
+      const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+      // What can be downloaded, in groups the player picks from.
+      function exportGroups() {
+        const within = (folder, prefix) => filesIn(folder).map(({path, name}) => ({path, name: `${prefix}/${name}`}));
+        const saves = within(browserSaveDirectory, "saves");
+        const maps = [...within(browserMapDirectory, "editor/maps"), ...within(browserScenarioDirectory, "editor/scenarios")];
+        const groups = [
+          {label: `Saved games (${saves.length})`, files: saves, chosen: true, what: "saves"},
+          {label: `Maps and scenarios from the editor (${maps.length})`, files: maps, chosen: true, what: "maps"},
+        ];
+        if (FS.analyzePath(browserAddonDirectory).exists) {
+          for (const id of FS.readdir(browserAddonDirectory).sort()) {
+            if (id.startsWith(".") || !FS.isDir(FS.stat(`${browserAddonDirectory}/${id}`).mode)) continue;
+            // _server.pbl can hold the author's upload password, and these files are meant for sharing.
+            const files = within(`${browserAddonDirectory}/${id}`, `data/add-ons/${id}`).filter(({name}) => !name.endsWith("/_server.pbl"));
+            groups.push({label: `Add-on: ${id.replaceAll("_", " ")} (${plural(files.length, "file")})`, files, chosen: false, what: id});
+          }
+        }
+        return groups.filter(group => group.files.length);
+      }
+
+      function downloadGroups(groups) {
+        const files = {};
+        let unreadable = 0;
+        let total = 0;
+        for (const {path, name} of groups.flatMap(group => group.files)) {
+          try { total += (files[name] = FS.readFile(path)).length; }
+          catch (error) { unreadable++; console.error("Could not export", path, error); }
+        }
+        const count = Object.keys(files).length;
+        if (unreadable) alert(`${plural(unreadable, "file")} could not be read and ${unreadable === 1 ? "is" : "are"} missing from this download.`);
+        if (!count) return;
+        // Stay within what an import takes back.
+        if (groups.length > 1 && (total > importLimits.total * 0.95 || count > importLimits.entries)) {
+          alert("This is too much for one file. Choose fewer items and download the rest separately.");
           return;
         }
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([buildStoreZip(files)], {type: "application/zip"}));
+        const what = groups.length === 1 ? groups[0].what : "files";
+        link.download = `wesnoth-${what}-${new Date().toISOString().slice(0, 10)}.zip`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      }
 
-        var zipData = buildStoreZip(files);
-        var blob = new Blob([zipData], { type: "application/zip" });
-        var a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download =
-          "wesnoth-saves-" + new Date().toISOString().slice(0, 10) + ".zip";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function () {
-          URL.revokeObjectURL(a.href);
-        }, 5000);
+      function downloadSaves() {
+        const saves = exportGroups().filter(group => group.what === "saves");
+        if (saves.length) downloadGroups(saves);
+        else alert("No save data found.");
+      }
+
+      // The title screen's export button. The engine knows it by this name.
+      async function wesnothExportSaves() {
+        const groups = exportGroups();
+        if (!groups.length) { alert("There are no saved games, maps or add-ons to download yet."); return; }
+        if (groups.length === 1 && groups[0].what === "saves") { downloadGroups(groups); return; }
+        const fields = document.createElement("fieldset");
+        const boxes = groups.map(({label, chosen}) => {
+          const box = Object.assign(document.createElement("input"), {type: "checkbox", checked: chosen});
+          const row = document.createElement("label");
+          row.append(box, label);
+          fields.append(row);
+          return box;
+        });
+        const note = document.createElement("p");
+        note.textContent = "Everything you choose goes into one ZIP file, which Import can read again. An add-on's _server.pbl is left out, because it can hold a password.";
+        const choice = await askPlayer("Download your files", [fields, note], [["Download", "download"], ["Cancel", ""]]);
+        if (choice) downloadGroups(groups.filter((_, i) => boxes[i].checked));
       }
 
       function gameRunning() {
@@ -2675,8 +2792,8 @@
         }, capture);
       }
 
-      // Asks what to do with imported saves whose names are taken. Resolves to "keep", "replace" or "".
-      function askImportConflict(names, total) {
+      // Shows a dialog over the game. Resolves to the value of the chosen button, or "" if it was closed.
+      function askPlayer(heading, content, buttons) {
         return new Promise(resolve => {
           document.getElementById("import-dialog")?.close();
           const dialog = document.createElement("dialog");
@@ -2684,28 +2801,23 @@
           dialog.setAttribute("aria-labelledby", "import-title");
           const title = document.createElement("h2");
           title.id = "import-title";
-          title.textContent = "Some saves already exist";
-          const text = document.createElement("p");
-          text.textContent = `${names.length} of ${total} imported saves have the same name as a different save you already have:`;
-          const list = document.createElement("ul");
-          for (const name of names.slice(0, 50)) {
-            const item = document.createElement("li");
-            item.textContent = name;
-            list.append(item);
-          }
-          if (names.length > 50) list.append(Object.assign(document.createElement("li"), {textContent: `and ${names.length - 50} more`}));
-          const note = document.createElement("p");
-          note.textContent = "Keep both adds the imported saves under a new name. Replace permanently overwrites your current ones.";
+          title.textContent = heading;
           const form = document.createElement("form");
           form.method = "dialog";
-          for (const [label, value] of [["Keep both", "keep"], ["Replace", "replace"], ["Cancel", ""]]) {
+          const actions = buttons.map(([label, value], i) => {
             const button = document.createElement("button");
             button.textContent = label;
             button.value = value;
-            if (value === "keep") button.autofocus = true;
-            form.append(button);
-          }
-          dialog.append(title, text, list, note, form);
+            // Cancel has to work while a name is missing or wrong.
+            button.formNoValidate = !value;
+            button.autofocus = i === 0;
+            return button;
+          });
+          const body = document.createElement("div");
+          body.style.width = "100%";
+          body.append(...content);
+          form.append(body, ...actions);
+          dialog.append(title, form);
           for (const event of ["keydown", "keyup", "keypress", "pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click"]) {
             dialog.addEventListener(event, ev => ev.stopPropagation());
           }
@@ -2720,60 +2832,185 @@
         });
       }
 
-      async function importSaves(file) {
-        if (file.size > importLimits.archive) throw Error("This archive is too large to import");
-        const entries = await readSaveZip(new Uint8Array(await file.arrayBuffer()));
-        const folder = browserSaveDirectory;
+      function bulletList(lines) {
+        const list = document.createElement("ul");
+        const shown = lines.length > 50 ? [...lines.slice(0, 50), `and ${lines.length - 50} more`] : lines;
+        for (const line of shown) list.append(Object.assign(document.createElement("li"), {textContent: line}));
+        return list;
+      }
+      const paragraph = text => Object.assign(document.createElement("p"), {textContent: text});
+
+      const holds = (path, data) => {
+        if (!FS.analyzePath(path).exists || FS.isDir(FS.stat(path).mode)) return false;
+        const current = FS.readFile(path);
+        return current.length === data.length && current.every((byte, i) => byte === data[i]);
+      };
+
+      // Saves, maps and scenarios: plain files in one folder. Returns null if the player cancels.
+      async function planFiles(folder, entries, one) {
+        const conflicts = entries.filter(({name, data}) => FS.analyzePath(`${folder}/${name}`).exists && !holds(`${folder}/${name}`, data))
+          .map(({name}) => name);
+        const choice = !conflicts.length ? "keep" : await askPlayer(`Some ${one}s already exist`, [
+          paragraph(`${conflicts.length} of ${entries.length} imported ${one}s have the same name as a different ${one} you already have:`),
+          bulletList(conflicts),
+          paragraph(`Keep both adds the imported ${one}s under a new name. Replace permanently overwrites your current ones.`),
+        ], [["Keep both", "keep"], ["Replace", "replace"], ["Cancel", ""]]);
+        // Only the files the player was asked about may be replaced; the game can have added others.
+        return choice ? {folder, entries, one, replace: new Set(choice === "replace" ? conflicts : [])} : null;
+      }
+
+      async function storeFiles({folder, entries, one, replace}) {
         const target = name => `${folder}/${name}`;
         const exists = name => FS.analyzePath(target(name)).exists;
-        const same = entry => {
-          if (!exists(entry.name) || FS.isDir(FS.stat(target(entry.name)).mode)) return false;
-          const current = FS.readFile(target(entry.name));
-          return current.length === entry.data.length && current.every((byte, i) => byte === entry.data[i]);
-        };
-        const conflicts = entries.filter(entry => exists(entry.name) && !same(entry)).map(entry => entry.name);
-        const choice = conflicts.length ? await askImportConflict(conflicts, entries.length) : "keep";
-        if (!choice) return;
-
-        // Only the saves the player was asked about may be replaced; the game can have added others.
-        const replace = new Set(choice === "replace" ? conflicts : []);
         const imported = new Set(entries.map(entry => entry.name));
         const undo = [];
         let renamed = 0;
         try {
           FS.mkdirTree(folder);
-          for (const entry of entries) {
-            if (same(entry)) continue;
-            let name = entry.name;
+          for (const {name: original, data} of entries) {
+            if (holds(target(original), data)) continue;
+            let name = original;
             if (exists(name) && !replace.has(name)) {
-              const [, stem, extension] = /^(.*?)((?:\.(?:gz|bz2))?)$/i.exec(name);
+              const [, stem, extension] = /^(.*?)((?:\.(?:gz|bz2|map|mask|cfg))?)$/i.exec(name);
               for (let n = 1; exists(name) || imported.has(name); n++) name = `${stem} (imported${n > 1 ? ` ${n}` : ""})${extension}`;
               renamed++;
             }
             const path = target(name);
             undo.push({path, previous: exists(name) ? {data: FS.readFile(path), time: FS.stat(path).mtime} : null});
-            FS.writeFile(path, entry.data);
+            FS.writeFile(path, data);
           }
           await Module.persistUserData(folder);
         } catch (error) {
-          console.error("Could not store imported saves", error);
+          console.error(`Could not store imported ${one}s`, error);
           for (const {path, previous} of undo.reverse()) {
             if (previous) {
               FS.writeFile(path, previous.data);
               FS.utime(path, previous.time, previous.time);
             } else if (FS.analyzePath(path).exists) FS.unlink(path);
           }
-          throw Error("Could not persist imported saves. Your existing saves are unchanged.");
+          throw Error(`Could not store the ${one}s from this file. Your existing ${one}s are unchanged.`);
         }
-        alert(`Saves imported (${entries.length} files${renamed ? `, ${renamed} under a new name` : ""}). Reload the page to use them.`);
+        return `${plural(entries.length, one)}${renamed ? ` (${renamed} under a new name)` : ""}`;
       }
 
+      // Settles each add-on's folder name and asks before replacing one. Returns null if the player cancels.
+      async function planAddons(addons) {
+        const installed = id => FS.analyzePath(`${browserAddonDirectory}/${id}`).exists;
+        for (const addon of addons) {
+          if (!addon.unsure && legalAddonName(addon.id)) continue;
+          const input = Object.assign(document.createElement("input"), {type: "text", value: addon.id, required: true, maxLength: 100, spellcheck: false, autocomplete: "off"});
+          const check = () => input.setCustomValidity(legalAddonName(input.value) ? "" : "This name can't be used for an add-on folder.");
+          input.addEventListener("input", check);
+          check();
+          const row = document.createElement("label");
+          row.className = "name";
+          row.append("Folder name", input);
+          const choice = await askPlayer("Check the add-on's name", [
+            paragraph("The ZIP file doesn't say for certain what this add-on's folder is called. It has to match the name the add-on uses in its own files, such as data/add-ons/My_Addon."),
+            row,
+          ], [["Continue", "continue"], ["Cancel", ""]]);
+          if (!choice) return null;
+          addon.id = input.value;
+        }
+        if (new Set(addons.map(({id}) => id.toLowerCase())).size !== addons.length) throw Error("This archive has two add-ons with the same name");
+        const replaced = addons.filter(({id}) => installed(id)).map(({id}) => id.replaceAll("_", " "));
+        if (replaced.length) {
+          const choice = await askPlayer(replaced.length === 1 ? "Replace this add-on?" : "Replace these add-ons?", [
+            paragraph("You already have:"), bulletList(replaced),
+            paragraph("The copy in this browser is replaced, including any changes you made to it."),
+          ], [["Replace", "replace"], ["Cancel", ""]]);
+          if (!choice) return null;
+        }
+        return addons;
+      }
+
+      async function storeAddon({id, files}) {
+        const folder = `${browserAddonDirectory}/${id}`;
+        Module.wesnothBeginAddonInstall(id);
+        let stored = false;
+        try {
+          // Exports leave this file out, so replacing an add-on with one must not lose it.
+          const publishing = `${folder}/_server.pbl`;
+          const keep = FS.analyzePath(publishing).exists && !files.some(({name}) => name === "_server.pbl");
+          for (const {path} of filesIn(folder)) if (!(keep && path === publishing)) FS.unlink(path);
+          (function prune(path) {
+            if (!FS.analyzePath(path).exists) return;
+            for (const name of FS.readdir(path)) {
+              const child = `${path}/${name}`;
+              if (name !== "." && name !== ".." && FS.isDir(FS.stat(child).mode)) { prune(child); FS.rmdir(child); }
+            }
+          })(folder);
+          FS.mkdirTree(folder);
+          for (const {name, data} of files) {
+            const path = `${folder}/${name}`;
+            FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+            FS.writeFile(path, data);
+          }
+          await Module.persistUserData(folder);
+          stored = true;
+        } catch (error) {
+          console.error(`Could not store the add-on ${id}`, error);
+          throw Error(`Could not store the add-on ${id.replaceAll("_", " ")}. ${error?.name === "QuotaExceededError" ?
+            "This browser has no room for it. " : ""}What you had before is unchanged.`);
+        } finally {
+          Module.wesnothEndAddonInstall(id, stored);
+        }
+        return `add-on ${id.replaceAll("_", " ")}`;
+      }
+
+      // Takes ZIP files, and loose saves, maps and scenarios.
+      async function readImport(file) {
+        if (file.size > importLimits.archive) throw Error("This file is too large to import");
+        const data = new Uint8Array(await file.arrayBuffer());
+        const {name} = file;
+        const only = part => ({saves: [], maps: [], scenarios: [], addons: [], skipped: 0, ...part});
+        if (/\.(gz|bz2)$/i.test(name) && !/\.tar\.\w+$/i.test(name)) return only({saves: [{name, data}]});
+        if (/\.(map|mask)$/i.test(name)) return only({maps: [{name, data}]});
+        if (/\.cfg$/i.test(name)) {
+          if (!/^\s*\[(scenario|multiplayer|test)\]/m.test(new TextDecoder().decode(data))) {
+            throw Error("This file is not a scenario. To import an add-on, put its whole folder in a ZIP file.");
+          }
+          return only({scenarios: [{name, data}]});
+        }
+        if (!/\.zip$/i.test(name) && !(data[0] === 0x50 && data[1] === 0x4b)) {
+          throw Error("Choose a ZIP file with saved games, maps or add-ons, or a single save, map or scenario.");
+        }
+        return readImportZip(data, name);
+      }
+
+      async function importFile(file) {
+        const found = await readImport(file);
+        // Ask everything first, so that Cancel leaves nothing half done.
+        const plans = [];
+        for (const [folder, entries, one] of [[browserSaveDirectory, found.saves, "save"], [browserMapDirectory, found.maps, "map"], [browserScenarioDirectory, found.scenarios, "scenario"]]) {
+          if (!entries.length) continue;
+          const plan = await planFiles(folder, entries, one);
+          if (!plan) return;
+          plans.push(() => storeFiles(plan));
+        }
+        if (found.addons.length) {
+          const addons = await planAddons(found.addons);
+          if (!addons) return;
+          for (const addon of addons) plans.push(() => storeAddon(addon));
+        }
+        const done = [];
+        const problems = [];
+        for (const store of plans) {
+          try { done.push(await store()); }
+          catch (error) { problems.push(error.message); }
+        }
+        if (done.length) problems.unshift(`Imported ${done.join(", ")}. Reload the page to use ${done.length > 1 || !/^1 |^add-on/.test(done[0]) ? "them" : "it"}.`);
+        if (found.skipped) problems.push(`${plural(found.skipped, "other file")} in the archive ${found.skipped === 1 ? "was" : "were"} left out.`);
+        alert(problems.join("\n\n"));
+      }
+
+      // The title screen's import button. The engine knows it by this name.
       function wesnothImportSaves() {
         const input = document.createElement("input");
+        // No accept list: phones grey out the types they don't know, such as .map.
         input.type = "file";
-        input.accept = ".zip";
         input.onchange = () => {
-          if (input.files?.[0]) importSaves(input.files[0]).catch(error => alert(error.message));
+          if (input.files?.[0]) importFile(input.files[0]).catch(error => alert(error.message));
         };
         input.click();
       }
