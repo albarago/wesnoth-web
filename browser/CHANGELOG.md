@@ -2,6 +2,10 @@
 
 This follows the browser port from its first stock 1.18.8 prototype. Source hashes identify the game changes. The [upstream changelog](../changelog.md) covers the desktop game. The [test record](verification/README.md) gives the evidence and scope of each check.
 
+## January 1, 2027 · `cc969a6e6601`
+
+- **Export Files** and **Import Files** replace the save-only buttons on the title screen. Export saved games, editor maps and add-ons as ZIPs, and import them on another device. Exports leave out `_server.pbl`, which can hold a password. An import that doesn't fit in browser storage leaves your existing files unchanged. Also in Development 1.19.30, as `538a8d85990c`. `cc969a6e`
+
 ## December 29, 2026 · `70b4c8f28761`
 
 - Tapping an enemy now shows how far it can move on its next turn, as hovering does with a mouse. It used to show only the moves the enemy had left, usually none. `70b4c8f2`
